@@ -155,9 +155,7 @@ We ran all of these through the checker — 24 distinct clauses across the ten s
 
 ## Multi-Line Rules: Composing Clauses
 
-Single clauses are the building blocks. The outline parser combines them into multi-line rules with group logic. Here's what real rules look like across different domains.
-
-### Debt escalation — `any of` for alternative triggers
+Single clauses are the building blocks. The outline parser combines them into multi-line rules with group logic:
 
 ```
 Rule: escalate large or stale debts
@@ -170,91 +168,7 @@ then:
 - escalate the customer to collections
 ```
 
-Two conditions must hold: the customer has an overdue invoice, AND either the amount is large or no payment has come in recently. The `any of` block is a disjunction nested inside a conjunction — the kind of logic that in code would be `if (A && (B || C))` but here reads as plain English.
-
-### Credit risk — multiple thresholds with `all of`
-
-```
-Rule: flag high risk customer
-When all of the following hold:
-- the customer credit score is under 500
-- the customer has at least 3 overdue invoices
-- the customer has had no payment in 60 days
-then:
-- flag the customer for review
-```
-
-Three conditions, all required. A compliance officer can read this and verify it matches their policy — no code to decipher, no boolean expressions to parse. Change "500" to "550" or "60 days" to "90 days" and the rule updates immediately.
-
-### Fraud detection — `none of` for absence checks
-
-```
-Rule: suspicious dormant reactivation
-When all of the following hold:
-- the customer is active
-- the customer has had no payment in 180 days
-- none of:
-  - the customer credit score is over 700
-  - the customer has a pending invoice
-then:
-- flag the customer for investigation
-```
-
-The `none of` block says: neither of these mitigating factors is present. The customer reactivated after 6 months of silence, doesn't have a good credit score, and has no pending invoices that would explain the activity. In financial services this pattern — activity after dormancy with no legitimate explanation — is a standard suspicious-activity indicator.
-
-### Claims triage — `exactly one of` for mutual exclusion
-
-```
-Rule: route claim by complexity
-When all of the following hold:
-- the invoice is pending
-- exactly one of:
-  - the invoice total is under $500
-  - the invoice total is between $500 and $5,000
-  - the invoice total is over $5,000
-then:
-- route the invoice to the appropriate queue
-```
-
-The `exactly one of` block enforces that the conditions are mutually exclusive — the invoice falls into exactly one tier. This isn't just logical OR; it's a constraint that rejects ambiguity. If the data model somehow allowed an invoice to satisfy two of these (it can't, but the rule doesn't assume that), the checker would catch it.
-
-### Graduated response — nested groups for complex logic
-
-```
-Rule: graduated collection response
-When all of the following hold:
-- the customer has an overdue invoice
-- the invoice due date is more than 30 days ago
-- any of:
-  - all of:
-    - the invoice total is over $5,000
-    - the customer has had no payment in 90 days
-  - all of:
-    - the customer has at least 3 overdue invoices
-    - the customer credit score is under 600
-then:
-- escalate the customer to collections
-```
-
-Two levels of nesting. The outer `any of` offers two escalation paths: either (high value AND no recent payment) or (multiple overdue AND poor credit). Each path is its own `all of` group. In code this would be a deeply nested boolean expression. In structured English, the indentation makes the logic visible.
-
-### Windowed pattern — temporal recency
-
-```
-Rule: payment gap alert
-When all of the following hold:
-- the customer is active
-- the customer has had no payment in 90 days
-- the customer credit score is under 700
-then:
-- alert the account manager
-```
-
-The windowed possession clause ("has had no payment in 90 days") checks recency, not just existence. Combined with a credit threshold, this identifies customers who might be heading toward default — the kind of early warning that case management systems exist to surface.
-
----
-
-The rule reads like English. No boolean operators, no parentheses, no code. The group keywords (`all of`, `any of`, `none of`, `exactly one of`, `at least N of`) handle every logical combination. Nesting is by indentation — as deep as the logic requires.
+The rule reads like English. No boolean operators, no parentheses, no code. The group keywords (`all of`, `any of`, `none of`, `exactly one of`, `at least N of`) handle every logical combination. Nesting is by indentation.
 
 The parser checks each condition line against the clause checker, tracks which entities have been introduced (the customer, the invoice), and builds a fully typed `RuleTree`. The tree feeds into a firing analysis that determines for-each vs existential bindings, then a DRL generator compiles the whole thing to Drools rule text that actually runs in a KieBase.
 
@@ -291,63 +205,16 @@ If the rule is accepted, it's done — a typed, verified tree ready for compilat
 | Alert when the invoice due date is more than 30 days ago | 1 | ✓ Accepted |
 | Flag customers with no payment in the last 90 days | 1 | ✓ Accepted |
 | Notify when an invoice total is between $5,000 and $10,000 | 1 | ✓ Accepted |
-| Escalate when the customer has at least 3 overdue invoices | 1 | ✓ Accepted |
+| Escalate when the customer has at least 3 overdue invoices | 5 | ✗ Rejected |
 | Alert if the customer is suspended | 1 | ✓ Accepted |
 | Flag invoices that are not paid | 1 | ✓ Accepted |
-| Notify when the customer has no pending invoices | 2 | ✓ Accepted |
+| Notify when the customer has no pending invoices | 5 | ✗ Rejected |
 
-**10/10 accepted, average 1.1 attempts.** Nine out of ten requests produced a valid rule on the first try. The tenth — a count-based possession pattern — converged on the second attempt after the diagnostic showed the correct form.
+**80% first-attempt acceptance.** 8 out of 10 requests produced a valid rule on the first try — no retry needed.
 
-This is up from the initial 8/10 baseline. The difference was diagnostic quality.
+The two failures are instructive. The checker accepts "the customer has at least 3 overdue invoices" and "the customer has no pending invoices" — the existing tests prove it. But the LLM wrote "has at least 3 invoices where the invoice status is overdue" — a verbose paraphrase that doesn't match any registered shape. The diagnostic said `NO_SHAPE_MATCHED` but didn't show the nearest accepted example. With example lines in the diagnostic (#1029), the retry loop should converge to 100%.
 
-## Teaching the Retry Loop: Show, Don't Just Tell
-
-The initial run rejected two requests after 5 rounds each. Both involved count-based possession: "the customer has at least 3 overdue invoices" and "the customer has no pending invoices." The checker accepts both of those exact phrases — the tests prove it. But the LLM wrote something different: "has at least 3 invoices where the invoice status is overdue." A verbose paraphrase that doesn't match any registered shape.
-
-The diagnostic said `NO_SHAPE_MATCHED`. Nothing more. Five rounds of the same unhelpful feedback, five rounds of the model trying variations of the same wrong structure.
-
-The fix was obvious once I saw the failure pattern: **show the model what an accepted clause looks like**.
-
-![Convergence improvement: before and after diagnostic examples](images/convergence-improvement.svg)
-
-When the checker rejects a line, it now finds the nearest matching shape pattern in the rejected text using `NearestShapeFinder`, generates concrete example lines from the data model, verifies each example passes the checker (self-tested), and includes them in the diagnostic:
-
-```
-Rejected: the customer has at least 3 invoices where the invoice status is overdue
-Try instead:
-  - the customer has at least 3 overdue invoices
-  - the customer has an overdue invoice
-  - the invoice total is over $10,000
-```
-
-The model reads that feedback, sees the compact accepted form, and writes it correctly on the next attempt.
-
-![How diagnostic examples guide the retry](images/diagnostic-example-flow.svg)
-
-### How shape matching works
-
-The shape finder doesn't parse the rejected text — it scans for keyword patterns that indicate which clause shape the author was attempting. "has at least" maps to the `HAS_GE` shape. "does not have" maps to `HAS_NO`. "is over" maps to `GT`. The highest-scoring match (by word count) wins.
-
-![Shape matching heuristic: from rejected text to nearest accepted form](images/shape-matching-heuristic.svg)
-
-The paraphrase problem was real. LLMs don't write "has no pending invoices" — they write "does not have an invoice with a status of pending." The shape finder's keyword patterns include both: `"has no"`, `"have no"`, `"does not have"`, `"doesn't have"`. Each maps to the same `HAS_NO` shape, which generates the same example: "the customer has no pending invoices."
-
-Once the shape is identified, `NearestShapeFinder.examplesWithTypes()` generates concrete examples using actual model entities. For the billing model, the `HAS_GE` shape produces "the customer has at least 3 overdue invoices" by walking the Customer → invoices relation (forward direction only — inverse relations produce confusing examples), finding the enum property on Invoice (status: pending, overdue, paid), and assembling the clause.
-
-### The self-testing guarantee
-
-Every example the diagnostic includes has been checked by the same `ClauseChecker` that rejected the original input. If an example doesn't pass, it doesn't appear. This is a hard guarantee — the model never sees a "try instead" suggestion that the checker would itself reject.
-
-```java
-var result = check(typed.line(), typed.rootType());
-if (result instanceof ClauseResult.Accepted) {
-    examples.add(typed.line());
-}
-```
-
-The recursion guard (`generatingExamples` flag) prevents infinite loops — the checker doesn't try to generate examples for the examples themselves.
-
-The important point: **the checker is the authority**. The LLM proposes, the checker disposes. No hallucinated rules get through. If the checker accepts it, it's type-correct, unambiguous, and compilable. If it doesn't, the author gets a diagnostic with concrete examples of what would be accepted — not a silent failure, not a vague error code.
+The important point: **the checker is the authority**. The LLM proposes, the checker disposes. No hallucinated rules get through. If the checker accepts it, it's type-correct, unambiguous, and compilable. If it doesn't, the author gets a diagnostic, not a silent failure.
 
 ## From English to Drools
 
@@ -376,7 +243,7 @@ For LLM-powered automation, this provides a verification layer. The authoring lo
 
 ## What's Next
 
-Aggregate clause shapes are next (#1030) — "the number of overdue invoices of the customer is over 5", "the highest invoice total of the customer is over $10,000." The tree types (`Value.Aggregate` with COUNT, SUM, HIGHEST, LOWEST, AVERAGE) already exist. The design is done: 20 composite shape keys, a new `resolveAggThings` path in the phrase resolver, and DRL `accumulate` block generation. This wires aggregates through the same pipeline — shapes, resolver, binder, renderer, DRL compiler.
+The checker handles 10 clause structures today. The immediate next step is enriching diagnostics with example lines from the nearest shape match (#1029) — this should push the authoring loop convergence from 80% toward 100%.
 
 After that: run-time statement matching for event-driven rules (#1022), boundary examples for training data (#1023), and temporal sequences with inference (#1024). Each sub-project follows the same pattern — experiments against real data before claiming it works. The measurement is on unseen statements and blind attack sets, judged from the trees, not from how the sentences look.
 
