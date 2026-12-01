@@ -83,13 +83,13 @@ public final class Walker {
         List<ResolvedStep> result    = resolve(steps, registry, 0, "root", seenNames, annotations, "", 0, null, null, LocationIndex.empty());
         validateBarrierQuorumReferences(result, seenNames, null, null, LocationIndex.empty());
         result = io.casehub.yaml.step.eval.FusionPass.fuse(result, registry);
-        callHandlers(result, handlers, annotations);
+        callHandlers(result, handlers);
         return result;
     }
 
     private static final Set<String> warnedAnnotationNames = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
 
-    private static void callHandlers(List<ResolvedStep> steps, List<DomainAnnotationHandler> handlers, AnnotationMap annotations) {
+    private static void callHandlers(List<ResolvedStep> steps, List<DomainAnnotationHandler> handlers) {
         if (handlers == null || handlers.isEmpty()) {return;}
         Set<String> allHandled = new java.util.HashSet<>(MIGRATED_DECORATORS);
         for (DomainAnnotationHandler handler : handlers) {
