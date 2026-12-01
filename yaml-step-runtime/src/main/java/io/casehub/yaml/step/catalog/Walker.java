@@ -78,6 +78,45 @@ public final class Walker {
 
     public static List<ResolvedStep> resolve(
             List<Map<String, Object>> steps, PluginRegistry registry,
+            AnnotationMap annotations, List<DomainAnnotationHandler> handlers) {
+        Set<String>        seenNames = new java.util.HashSet<>();
+        List<ResolvedStep> result    = resolve(steps, registry, 0, "root", seenNames, annotations, "", 0, null, null, LocationIndex.empty());
+        validateBarrierQuorumReferences(result, seenNames, null, null, LocationIndex.empty());
+        result = io.casehub.yaml.step.eval.FusionPass.fuse(result, registry);
+        callHandlers(result, handlers, annotations);
+        return result;
+    }
+
+    private static final Set<String> warnedAnnotationNames = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+
+    private static void callHandlers(List<ResolvedStep> steps, List<DomainAnnotationHandler> handlers, AnnotationMap annotations) {
+        if (handlers == null || handlers.isEmpty()) {return;}
+        Set<String> allHandled = new java.util.HashSet<>(MIGRATED_DECORATORS);
+        for (DomainAnnotationHandler handler : handlers) {
+            allHandled.addAll(handler.handledAnnotations());
+        }
+        for (ResolvedStep step : steps) {
+            List<io.casehub.yaml.core.annotation.Annotation> stepAnns = step.annotations();
+            if (stepAnns.isEmpty()) {continue;}
+            for (DomainAnnotationHandler handler : handlers) {
+                List<io.casehub.yaml.core.annotation.Annotation> matching = stepAnns.stream()
+                                                                                    .filter(a -> handler.handledAnnotations().contains(a.name()))
+                                                                                    .toList();
+                if (!matching.isEmpty()) {
+                    handler.process(step, matching, new AnnotationContext("unknown", Map.of()));
+                }
+            }
+            for (io.casehub.yaml.core.annotation.Annotation ann : stepAnns) {
+                if (!allHandled.contains(ann.name()) && warnedAnnotationNames.add(ann.name())) {
+                    LOG.warning("Unknown step annotation #@" + ann.name() + " — not a migrated decorator and no DomainAnnotationHandler registered for it");
+                }
+            }
+        }
+    }
+
+
+    public static List<ResolvedStep> resolve(
+            List<Map<String, Object>> steps, PluginRegistry registry,
             AnnotationMap annotations, YamlErrorCollector collector, String playbookFile) {
         return resolve(steps, registry, annotations, collector, playbookFile, LocationIndex.empty());
     }
