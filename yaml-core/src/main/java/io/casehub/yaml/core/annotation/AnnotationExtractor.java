@@ -80,6 +80,52 @@ public final class AnnotationExtractor {
         return new AnnotationMap(documentAnnotations, stepAnnotations);
     }
 
+    public static AnnotationMap extractSection(String sectionText) {
+        if (sectionText == null || sectionText.isEmpty()) {return AnnotationMap.empty();}
+
+        String[]                      lines               = sectionText.split("\n", -1);
+        List<Annotation>              documentAnnotations = new ArrayList<>();
+        Map<String, List<Annotation>> stepAnnotations     = new LinkedHashMap<>();
+        List<Annotation>              pendingAnnotations  = new ArrayList<>();
+        TreeMap<Integer, Integer>     indentCounters      = new TreeMap<>();
+
+        for (String line : lines) {
+            String trimmed = line.stripLeading();
+
+            Annotation ann = AnnotationParser.parse(line);
+            if (ann != null) {
+                pendingAnnotations.add(ann);
+                continue;
+            }
+
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {continue;}
+
+            if (trimmed.startsWith("- ")) {
+                int indent = line.length() - trimmed.length();
+
+                Integer previousAtThisLevel = indentCounters.get(indent);
+                indentCounters.tailMap(indent, true).clear();
+                int counter = (previousAtThisLevel != null) ? previousAtThisLevel + 1 : 0;
+                indentCounters.put(indent, counter);
+
+                String stepKey = buildStepKey(indentCounters);
+
+                if (!pendingAnnotations.isEmpty()) {
+                    validateNoDuplicates(pendingAnnotations, "step " + stepKey);
+                    stepAnnotations.put(stepKey, List.copyOf(pendingAnnotations));
+                    pendingAnnotations.clear();
+                }
+                continue;
+            }
+        }
+
+        if (!pendingAnnotations.isEmpty()) {
+            flushToDocument(documentAnnotations, pendingAnnotations);
+        }
+
+        return new AnnotationMap(documentAnnotations, stepAnnotations);
+    }
+
 
     private static String buildStepKey(TreeMap<Integer, Integer> indentCounters) {
         StringBuilder sb = new StringBuilder();

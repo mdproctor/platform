@@ -272,4 +272,68 @@ class AnnotationExtractorTest {
     }
 
 
+    @Test
+    void extractSectionEntersStepModeImmediately() {
+        String section = """
+                         #@timeout(30s)
+                         - rest-request:
+                             url: http://example.com
+                         """;
+        var map = AnnotationExtractor.extractSection(section);
+        assertEquals(1, map.forStep(0).size());
+        assertEquals("timeout", map.forStep(0).get(0).name());
+        assertEquals("30s", map.forStep(0).get(0).stringArg(0));
+    }
+
+    @Test
+    void extractSectionDocumentLevelBeforeFirstStep() {
+        String section = """
+                         #@description(provision steps)
+                         #@timeout(30s)
+                         - rest-request:
+                             url: http://example.com
+                         """;
+        var map = AnnotationExtractor.extractSection(section);
+        // Both annotations land on step 0 — extractSection has no document-level transition
+        assertEquals(2, map.forStep(0).size());
+        assertTrue(map.hasStepAnnotation(0, "description"));
+        assertTrue(map.hasStepAnnotation(0, "timeout"));
+        assertTrue(map.documentAnnotations().isEmpty());
+    }
+
+    @Test
+    void extractSectionMultipleStepsIndexedFromZero() {
+        String section = """
+                         #@timeout(10s)
+                         - step-one:
+                             url: http://one.com
+                         #@retry(3)
+                         - step-two:
+                             url: http://two.com
+                         """;
+        var map = AnnotationExtractor.extractSection(section);
+        assertEquals(1, map.forStep(0).size());
+        assertEquals("timeout", map.forStep(0).get(0).name());
+        assertEquals(1, map.forStep(1).size());
+        assertEquals("retry", map.forStep(1).get(0).name());
+    }
+
+    @Test
+    void extractSectionNestedBlocksProduceHierarchicalKeys() {
+        String section = """
+                         - block:
+                             #@timeout(5s)
+                             - inner-step:
+                                 value: test
+                         """;
+        var map = AnnotationExtractor.extractSection(section);
+        assertEquals(1, map.forStep("0.0").size());
+        assertEquals("timeout", map.forStep("0.0").get(0).name());
+    }
+
+    @Test
+    void extractSectionNullInputReturnsEmpty() {
+        assertEquals(AnnotationMap.empty(), AnnotationExtractor.extractSection(null));
+        assertEquals(AnnotationMap.empty(), AnnotationExtractor.extractSection(""));
+    }
 }
