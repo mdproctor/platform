@@ -197,6 +197,16 @@ public final class ClauseChecker {
         return new ClauseResult.Ambiguous(readings, texts);
     }
 
+    public ClauseResult check(String line, TypeDescriptor rootType, boolean generateExamples) {
+        this.generatingExamples = !generateExamples;
+        try {
+            return check(line, rootType);
+        } finally {
+            this.generatingExamples = false;
+        }
+    }
+
+
     /**
      * Infer the role of a slot from its name, so the phrase resolver
      * knows how to interpret the captured tokens.
