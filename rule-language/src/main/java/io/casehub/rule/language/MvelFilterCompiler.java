@@ -1,11 +1,22 @@
 package io.casehub.rule.language;
 
-import io.casehub.rule.language.api.*;
-import io.casehub.rule.language.api.tree.*;
+import io.casehub.rule.language.api.EnumValueId;
+import io.casehub.rule.language.api.MemberId;
+import io.casehub.rule.language.api.ModelDescriptor;
+import io.casehub.rule.language.api.PropertyDescriptor;
+import io.casehub.rule.language.api.RelationDescriptor;
+import io.casehub.rule.language.api.RelationId;
+import io.casehub.rule.language.api.TypeDescriptor;
+import io.casehub.rule.language.api.ValueKind;
+import io.casehub.rule.language.api.tree.Clause;
+import io.casehub.rule.language.api.tree.Filter;
+import io.casehub.rule.language.api.tree.Op;
+import io.casehub.rule.language.api.tree.Quantity;
+import io.casehub.rule.language.api.tree.Thing;
+import io.casehub.rule.language.api.tree.Value;
 
 import java.math.BigDecimal;
-import java.time.Duration;
-import java.util.*;
+import java.util.Objects;
 
 /**
  * Compiles a clause tree to an MVEL expression that can be evaluated by the
@@ -67,6 +78,8 @@ public final class MvelFilterCompiler {
             case Clause.Change ch -> throw new NotCompilable(
                     "Change clause (" + ch.kind() + "): a filter sees only the event's current state, not the previous value");
             case Clause.Not n -> "!(" + compileClause(n.clause(), rootType) + ")";
+            case Clause.NameType nt -> throw new NotCompilable(
+                    "NameType clause: name-typing statements cannot be compiled to MVEL filters");
         };
     }
 
@@ -208,6 +221,7 @@ public final class MvelFilterCompiler {
             case Thing.Bound b -> ""; // bound properties are top-level keys
             case Thing.Nav nav -> compileNav(nav, rootType);
             case Thing.Select sel -> throw new NotCompilable("Selection in filter not yet supported");
+            case Thing.Named n -> throw new NotCompilable("Named thing in filter not yet supported");
         };
     }
 

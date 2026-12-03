@@ -83,6 +83,7 @@ public final class ClauseRenderer {
             case Clause.DateRelation d -> renderDateRelation(d);
             case Clause.Change ch -> renderChange(ch);
             case Clause.Not n -> "not: " + renderClause(n.clause());
+            case Clause.NameType nt -> nt.name() + " is a " + singularWordForType(nt.type());
         };
     }
 
@@ -198,6 +199,7 @@ public final class ClauseRenderer {
             case Thing.Bound b -> "the " + rootWord();
             case Thing.Nav nav -> renderNav(nav);
             case Thing.Select sel -> renderSelect(sel);
+            case Thing.Named n -> n.name();
         };
     }
 
@@ -268,6 +270,13 @@ public final class ClauseRenderer {
         TypeDescriptor target = descriptor.type(rd.targetType());
         return target != null ? target.word() : rd.targetType().toLowerCase();
     }
+
+    private String singularWordForType(io.casehub.rule.language.api.TypeId typeId) {
+        if (typeId == null) {return "thing";}
+        TypeDescriptor td = descriptor.type(typeId.name());
+        return td != null ? td.word() : typeId.name().toLowerCase();
+    }
+
 
     private RelationDescriptor findRelation(RelationId relId) {
         for (var type : descriptor.allTypes()) {

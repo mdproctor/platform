@@ -29,6 +29,7 @@ public final class TreeNormaliser {
             case Clause.DateRelation d -> d;
             case Clause.Change ch -> ch;
             case Clause.Not n -> new Clause.Not(normalise(n.clause()));
+            case Clause.NameType nt -> nt;
         };
     }
 
