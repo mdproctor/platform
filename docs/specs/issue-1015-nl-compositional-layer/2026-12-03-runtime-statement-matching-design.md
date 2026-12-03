@@ -103,11 +103,14 @@ StatementMatcher.match(text, rootType, namespace):
   2. Run tiers in priority order, short-circuit on first match
      strict:   ItemChecker → ClauseChecker on original text
        ├─ 1 distinct tree → proceed to step 3 (skip schema/flexible)
-       └─ 0 or 2+ → continue to schema
+       └─ 0 or 2+ → remember best result, continue to schema
      schema:   ItemChecker → PrePassPipeline → ClauseChecker on each candidate
        ├─ 1 distinct tree → proceed to step 3 (skip flexible)
-       └─ 0 or 2+ → continue to flexible (if configured)
+       └─ 0 or 2+ → remember best result, continue to flexible (if configured)
      flexible: ItemChecker → Assembler on original text
+
+  "Best result" across tiers: Ambiguous (2+) beats Unmatched (0).
+  If no tier produces exactly 1, the best result is returned.
 
   Rationale: strict is the highest-confidence tier. If strict matches
   with one tree, schema/flexible cannot improve on it and may introduce
@@ -115,10 +118,10 @@ StatementMatcher.match(text, rootType, namespace):
   Schema/flexible exist to cover statements that strict cannot match,
   not to second-guess strict's matches.
 
-  2a. After whichever tier matched:
-     ├─ 0 distinct trees (all tiers exhausted) → Unmatched(diagnostics from all tiers)
-     ├─ 1 distinct tree  → proceed to step 3
-     └─ 2+ distinct trees → Ambiguous(readings)
+  2a. After all configured tiers exhausted:
+     ├─ 1 distinct tree (from whichever tier) → proceed to step 3
+     ├─ any tier produced 2+ trees → Ambiguous(readings from that tier)
+     └─ all tiers produced 0 trees → Unmatched(diagnostics from all tiers)
 
   3. Verify the accepted reading (batch — all verifiers run)
      ├─ all pass → Accepted(tree, source=tier, verifications)
@@ -140,6 +143,24 @@ StatementMatcher.match(text, rootType, namespace):
 | `StatementKind`, `MatchDiagnostic` | `rule-language-api` | `io.casehub.rule.language.api` |
 | `ConsistencyCheck`, `ConsistencyViolation` | `rule-language` | `io.casehub.rule.language.verification` |
 | `NoInventedThingsCheck` | `rule-language` | `io.casehub.rule.language.verification` |
+
+### 3.3a MatchResult
+
+`MatchResult` is the return type of `StatementMatcher.match()`. It is distinct from `ClauseResult` (which is the per-line result from `ClauseChecker`): `MatchResult` carries tier provenance, verification results, and structured diagnostics.
+
+```java
+public sealed interface MatchResult {
+    record Accepted(Clause tree, String canonicalText, StatementKind kind,
+                    TierConfig.Tier source, VerificationResult verifications) implements MatchResult {}
+    record Rejected(Clause tree, List<VerificationFailure> failures,
+                    TierConfig.Tier source) implements MatchResult {}
+    record Ambiguous(List<Clause> readings, List<String> readingTexts,
+                     TierConfig.Tier source) implements MatchResult {}
+    record Unmatched(MatchDiagnostic diagnostic) implements MatchResult {}
+}
+```
+
+`ItemResult` (return type of `ItemChecker.check()`) is an internal type whose shape is left to implementation. It carries the per-line clause results and accumulated bindings that `StatementMatcher` uses to build `itemContext` for the verification pipeline.
 
 ### 3.4 Thread safety
 
