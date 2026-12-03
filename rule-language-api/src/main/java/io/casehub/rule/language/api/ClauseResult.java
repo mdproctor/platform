@@ -17,16 +17,15 @@ import java.util.Objects;
  */
 public sealed interface ClauseResult {
 
-    /**
-     * The clause was accepted with exactly one reading.
-     *
-     * @param tree          the normalised typed tree
-     * @param canonicalText the canonical rendering of the tree
-     */
-    record Accepted(Clause tree, String canonicalText) implements ClauseResult {
+    record Accepted(Clause tree, String canonicalText, StatementKind kind) implements ClauseResult {
         public Accepted {
             Objects.requireNonNull(tree, "tree");
             Objects.requireNonNull(canonicalText, "canonicalText");
+            if (kind == null) {kind = StatementKind.CONDITION;}
+        }
+
+        public Accepted(Clause tree, String canonicalText) {
+            this(tree, canonicalText, StatementKind.CONDITION);
         }
     }
 
