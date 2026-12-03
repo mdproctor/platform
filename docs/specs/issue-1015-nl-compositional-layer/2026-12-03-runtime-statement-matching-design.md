@@ -46,11 +46,11 @@ result      Unmatched → miss path → external normalisation → exact-stateme
 - Experiment harness: Java JUnit with TSV sentence/attack sets (D46).
 - Slot ambiguity enumeration fix in `ClauseChecker` (prerequisite from work notes).
 
-**Out, and where it goes**
-- Persistence for `AdmissionStore`: separate module implementing the SPI. Deferred until repetition rates are measured.
-- Waiting consumers (whether a consumer may wait for normalisation for the current occurrence): open decision.
-- Widening automatic admission (the seven further checks from round 8): not a precondition.
-- Rule validation system (range contradictions, tautological conditions, unreachable branches): separate system operating on the same typed trees, not part of NLP matching. D50 notes the integration point.
+**Out, and where it goes** — each deferred item has a GitHub issue to prevent it from being lost.
+- Persistence for `AdmissionStore`: separate module implementing the SPI. Deferred until repetition rates are measured. → **#TBD** (to be filed).
+- Waiting consumers (whether a consumer may wait for normalisation for the current occurrence): open decision. → **#TBD** (to be filed).
+- Widening automatic admission (the seven further checks from round 8): not a precondition. → **#TBD** (to be filed).
+- Rule validation system (range contradictions, tautological conditions, unreachable branches): separate system operating on the same typed trees, not part of NLP matching. D50 notes the integration point. → **#TBD** (to be filed).
 - Sub-project 4 (#1023): boundary examples and the evaluator.
 - Sub-project 5 (#1024): event sequences, backward chaining.
 
@@ -89,6 +89,8 @@ result      Unmatched → miss path → external normalisation → exact-stateme
 
 ### 3.2 Execution flow
 
+**Entry point separation.** `StatementMatcher.match(text, rootType, namespace)` is the external API for a single statement text. It handles admission lookup, tier orchestration with short-circuit, and verification. `ItemChecker.check(lines, rootType, lexicon, model)` is the internal entry point for multi-statement items — it handles name/pronoun resolution across lines (§8). StatementMatcher wraps its single text as `List.of(text)` and delegates to ItemChecker for the strict tier. For the schema tier, the PrePassPipeline runs first; if SPLIT produces multiple lines, those lines are passed to ItemChecker as a multi-line item. The VerificationPipeline's `itemContext` parameter is populated from ItemChecker's accumulation of accepted clauses within the item.
+
 ```
 StatementMatcher.match(text, rootType, namespace):
 
@@ -98,17 +100,27 @@ StatementMatcher.match(text, rootType, namespace):
      │        └─ fails  → invalidate entry, proceed to step 2
      └─ miss → proceed to step 2
 
-  2. Run all configured tiers, collect readings
+  2. Run tiers in priority order, short-circuit on first match
      strict:   ItemChecker → ClauseChecker on original text
+       ├─ 1 distinct tree → proceed to step 3 (skip schema/flexible)
+       └─ 0 or 2+ → continue to schema
      schema:   ItemChecker → PrePassPipeline → ClauseChecker on each candidate
-     flexible: ItemChecker → Assembler on original text (if schema missed)
+       ├─ 1 distinct tree → proceed to step 3 (skip flexible)
+       └─ 0 or 2+ → continue to flexible (if configured)
+     flexible: ItemChecker → Assembler on original text
 
-  3. Deduplicate readings by normalised tree
-     ├─ 0 distinct trees → Unmatched(diagnostics from all tiers)
-     ├─ 1 distinct tree  → proceed to step 4
+  Rationale: strict is the highest-confidence tier. If strict matches
+  with one tree, schema/flexible cannot improve on it and may introduce
+  conflicting readings from rewrites — producing false ambiguity.
+  Schema/flexible exist to cover statements that strict cannot match,
+  not to second-guess strict's matches.
+
+  2a. After whichever tier matched:
+     ├─ 0 distinct trees (all tiers exhausted) → Unmatched(diagnostics from all tiers)
+     ├─ 1 distinct tree  → proceed to step 3
      └─ 2+ distinct trees → Ambiguous(readings)
 
-  4. Verify the accepted reading (batch — all verifiers run)
+  3. Verify the accepted reading (batch — all verifiers run)
      ├─ all pass → Accepted(tree, source=tier, verifications)
      └─ any fail → Rejected(tree, verification failures)
 ```
@@ -135,7 +147,7 @@ StatementMatcher.match(text, rootType, namespace):
 
 `InMemoryAdmissionStore` uses `ConcurrentHashMap` for thread-safe access.
 
-Note: the existing `ClauseChecker.generatingExamples` boolean is a re-entrancy guard that is not thread-safe under concurrent calls. This is a pre-existing defect outside this sub-project's scope.
+`ClauseChecker` pre-existing defect: the `generatingExamples` boolean (line 61) is a mutable re-entrancy guard that is not thread-safe under concurrent calls. This sub-project resolves it in the StatementMatcher path: all tiers call `ClauseChecker.check()` with example generation disabled (a new `boolean generateExamples` parameter, defaulting to `false`). StatementMatcher has its own diagnostics via `MatchDiagnostic` (§11), which supersedes ClauseChecker's example-based diagnostics. The existing `ScopeWalker` path (rule authoring, single-threaded) continues to use example generation with the default `true` parameter.
 
 ## 4. Tier definitions
 
@@ -175,13 +187,13 @@ Default: STRICT for all namespaces. Rule namespaces always use STRICT (rules are
 ### 5.1 Stage interface
 
 ```java
-@FunctionalInterface
 public interface PrePassStage {
+    String name();
     List<String> rewrite(String input, Lexicon lexicon, ModelDescriptor model);
 }
 ```
 
-Each stage returns a list of candidate texts. Most stages return either `List.of(rewritten)` (one candidate) or `List.of()` (no rewrite applicable — original passes through).
+Each stage returns a list of candidate texts. Most stages return either `List.of(rewritten)` (one candidate) or `List.of()` (no rewrite applicable — original passes through). The `name()` method identifies the stage for diagnostics (returned in `PrePassResult.cappedAtStage` and `SchemaDiagnostic.closestStage`).
 
 ### 5.2 Pipeline orchestration
 
@@ -190,7 +202,16 @@ public class PrePassPipeline {
     private static final int MAX_CANDIDATES = 64;
     private final List<PrePassStage> stages;
 
-    public List<String> run(String input, Lexicon lexicon, ModelDescriptor model) {
+    public record PrePassResult(List<String> candidates, boolean capped, String cappedAtStage) {
+        public static PrePassResult of(List<String> candidates) {
+            return new PrePassResult(candidates, false, null);
+        }
+        public static PrePassResult capped(List<String> candidates, String stageName) {
+            return new PrePassResult(candidates, true, stageName);
+        }
+    }
+
+    public PrePassResult run(String input, Lexicon lexicon, ModelDescriptor model) {
         List<String> candidates = List.of(input);
         for (PrePassStage stage : stages) {
             List<String> next = new ArrayList<>();
@@ -202,15 +223,17 @@ public class PrePassPipeline {
                     next.addAll(rewrites);
                 }
                 if (next.size() > MAX_CANDIDATES) {
-                    return candidates; // cap exceeded — return pre-stage candidates
+                    return PrePassResult.capped(candidates, stage.name());
                 }
             }
             candidates = next;
         }
-        return candidates;
+        return PrePassResult.of(candidates);
     }
 }
 ```
+
+When the cap is hit, `PrePassResult.capped` is `true` and `cappedAtStage` names the stage that exceeded the limit. This flows into `SchemaDiagnostic` (§11.1) so the diagnostic consumer knows matching was incomplete.
 
 ### 5.3 Stages (ordered by increasing aggressiveness)
 
@@ -225,6 +248,8 @@ public class PrePassPipeline {
 | 7 | L1FIX | Name-after-comparator fix: handles cases like "the amount is over Mark's limit" where a capitalised name appears after a comparator. Prevents the name from being consumed as part of the value. | 1 → 1 |
 
 Invariant: every rewrite produced by EQ on text that already matches strict produces the same normalised tree as the strict match. If this invariant is violated for an equivalence pair, the pair is invalid and must be removed.
+
+Enforcement: `PrePassStageTest` includes a dedicated EQ invariant test. For every registered EQ pair, the test takes a corpus of strict-matching texts, applies the EQ rewrite, re-checks with ClauseChecker, and asserts the normalised tree is identical. This runs as part of the standard test suite — violations are caught before merge.
 
 ## 6. Type-driven assembler
 
@@ -254,9 +279,11 @@ Step 4 — Accept if exactly one:
 |---|---|---|
 | MODEL | Type words, property words, enum values, relation words, registered aliases | customer, invoice, overdue, amount |
 | LITERAL | Numbers, money, dates, durations, quoted text | $10,000, 90 days, "Acme" |
-| CRITICAL | Negation, comparators, quantifiers — meaning-carrying function words | not, over, under, at least, no |
-| GLUE | Articles, prepositions, auxiliaries, conjunctions — structural words | the, a, of, has, is, an |
+| CRITICAL | Negation, comparators, quantifiers — meaning that the tree structure does not capture | not, over, under, at least, no |
+| GLUE | Articles, prepositions, auxiliaries, conjunctions — structural role captured by tree shape | the, a, of, has, is, an |
 | UNKNOWN | Not in any category | borrower, remind, schedule |
+
+The CRITICAL/GLUE distinction is about whether the word's contribution is captured by the tree shape. `has` in "has an overdue invoice" is GLUE because the existential meaning comes from the `Exists` tree node, not from the word `has`. `is` in "is overdue" is GLUE because the predication is captured by `State`. `of` in "total of the customer" is GLUE because the relational meaning is captured by `Thing.Nav`. By contrast, `not` is CRITICAL because negation is a separate `Not` wrapper in the tree — the tree shape alone doesn't encode it. The classification follows from the tree grammar, not from a linguistic judgment about whether a word "carries meaning."
 
 ### 6.3 Hard bound
 
@@ -294,25 +321,55 @@ public class VerificationPipeline {
 }
 ```
 
-### 7.2 Conservation check (existing, promoted to gate)
+### 7.2 Conservation check (new implementation)
 
-Every meaning-carrying word in the text must appear in the tree, same count, same polarity. Every name in the text must be a name in the tree. UNKNOWN word → reject. Never adds an accept — only removes wrong ones.
+Every meaning-carrying word in the text must appear **in the tree**, same count, same polarity. Every name in the text must be a name in the tree. UNKNOWN word → reject. Never adds an accept — only removes wrong ones.
 
-Existing implementation: `ConservationCheck` in `rule-language`. Currently used for diagnostics only. This sub-project promotes it to a verification gate.
+**Relationship to existing code.** The existing `ConservationCheck` in `rule-language` is a static utility that compares two strings (`(String original, String rewritten)`) for critical word addition/removal. It does not read trees. This sub-project creates a **new** `TreeConservationCheck` with a different interface: `check(Clause tree, String originalText, Lexicon lexicon)`. The new implementation maps tree nodes back to meaning-carrying words and verifies that every such word in the original text is accounted for in the tree. The existing `ConservationCheck` remains for its pre-pass diagnostic purpose.
 
-### 7.3 Construction rules (existing, promoted to gate)
+**Tree-to-word mapping.** Each tree node type maps to words as follows:
 
-Relation direction, modifier attachment, kind-word after possessive, no self-comparison, indefinite inside negation, naming forms. Existing implementation in experiments (round 11 FIX). This sub-project ports the experiment code to production and promotes it to a gate.
+| Tree node | Words mapped |
+|---|---|
+| `Clause.Compare` | operator word (over, under, at least, at most, is, is not) |
+| `Clause.State` | enum value word; negation word if `negated` |
+| `Clause.Exists` | quantity word (no, at least N, at most N); relation target-type word |
+| `Clause.Not` | negation word (not) |
+| `Clause.Between` | "between", "and" |
+| `Clause.DateRelation` | temporal operator words (before, after, ago, within, more than) |
+| `Clause.Change` | change-kind word (becomes, drops below, rises above) |
+| `Clause.SameThing` | "same" or "different"; negation if `negated` |
+| `Value.Prop` | property words from `PropertyDescriptor.words()` |
+| `Value.Literal` | literal text |
+| `Thing.Nav` | relation target-type word |
+
+**Known gaps (from research §8.5).** Words not yet mapped: `in`, `least`, `was`, `while`, `list`, `empty`. Tree operators not yet mapped back: `filters`, `except`, `more_than_after`, `some`. These gaps both hide wrong accepts (a word is in the text but not checked against the tree) and reject right ones (a word is in the text but not in the mapping table, so it's flagged as UNKNOWN). This sub-project closes the word list gaps; tree operator mapping is tracked as a known limitation for iterative closure.
+
+### 7.3 Construction rules (ported from experiments, promoted to gate)
+
+Relation direction, modifier attachment, kind-word after possessive, no self-comparison, indefinite inside negation, naming forms. Source: experiment round 11 FIX rules in `research/exp3/round11/safety-rules.md`. This sub-project ports the experiment code to production and promotes it to a gate.
+
+**Rules being ported (four categories from round 11):**
+1. **Direction and attachment** — relation verb direction, modifier attachment to nearest noun, possessive+kind, no self-comparison, indefinite inside negated subject.
+2. **Statements only** — every part needs a verb; reject questions/commands/wishes; `has` + past participle rejected unless a fixed change phrase.
+3. **Naming** — `Globex is a company`, `the pet Max`, apposition forms, generate-and-test for name bindings.
+4. Conservation (CONS) is a separate verifier (§7.2), listed alongside FIX in the experiment for accounting but implemented as `TreeConservationCheck`.
+
+**Known issue: FIX 2.3 wrong accept.** The possessive+kind rule (category 1, item 3: "After a possessive, a type or kind word introduces a new related thing") introduced 1 wrong accept under attack: N148 `Anna's dog is owned by Mark`. D24 status: "construction rules provisional until re-attacked." This sub-project ports the rule as-is; the new blind attack set (§13.3) will re-evaluate it. If the attack set confirms the wrong accept, the rule is tightened before release.
 
 ### 7.4 "No invented things" check (new)
 
 A definite reference (`the customer`) with no prior introduction in the item must resolve through exactly one model relation from an already-bound thing. Zero relations → reject. Two or more → reject (ambiguous).
 
+**Root thing is always bound.** Before the check runs, the root type is always in the set of already-bound things. For single-line statements with no `itemContext`, the root is the only bound thing — `the customer` with root type Customer resolves to the root, `the invoice` resolves through `Customer → invoices` (one relation → valid). This holds for both single-line and multi-line items; the root thing does not need a prior introduction.
+
 ```java
 public class NoInventedThingsCheck {
     public List<VerificationFailure> check(Clause tree,
                                             List<Clause> itemContext,
-                                            ModelDescriptor model) {
+                                            ModelDescriptor model,
+                                            TypeId rootType) {
+        // rootType is always in the set of already-bound things.
         // For each Thing.Bound in tree:
         //   if definite (not introduced by a/an in this item):
         //     count model relations from already-bound things that reach this type
@@ -327,6 +384,8 @@ public class NoInventedThingsCheck {
 Detects contradictory single-valued property assertions on the same bound thing within one item.
 
 Single-valuedness: enum properties (a type has one status value at a time) are single-valued by default. A `singleValued` flag on `PropertyDescriptor` makes this explicit. If the flag is absent, enum properties are assumed single-valued; non-enum properties are assumed multi-valued.
+
+**API change.** `PropertyDescriptor` is a record in `rule-language-api` (the zero-dep API module). Adding `singleValued` changes the canonical constructor and breaks all call sites that construct a `PropertyDescriptor`: `ReflectionModelDescriptorProvider`, `SimpleModelDescriptor`, and test code. The field is `boolean singleValued`, positioned after `enumValues` in the record. The compact constructor enforces the default: `if (!singleValued) { singleValued = valueKind == ValueKind.ENUM; }` — this preserves backward compatibility at the semantic level (the assumption was always implicit; now it's explicit).
 
 ```java
 public class ConsistencyCheck {
@@ -380,10 +439,28 @@ Mean 4.1 readings per item (max 44 observed in experiments). No hard cap beyond 
 
 | Category | Form | Example | Tree |
 |---|---|---|---|
-| NAME_TYPE | `<Name> is a <Type>` | `Globex is a company` | NameType(name="Globex", type=Company) |
-| NAME_TYPE | `the <type> <Name>` | `the customer Alice` | NameType(name="Alice", type=Customer) |
-| FACT | `the <property> of <Name> is <value>` | `the credit limit of Globex is $50,000` | Fact(name="Globex", property=creditLimit, value=Money(50000)) |
+| NAME_TYPE | `<Name> is a <Type>` | `Globex is a company` | Clause.NameType(name="Globex", type=Company) |
+| NAME_TYPE | `the <type> <Name>` | `the customer Alice` | Clause.NameType(name="Alice", type=Customer) |
+| FACT | `the <property> of <Name> is <value>` | `the credit limit of Globex is $50,000` | Clause.Compare(Value.NamedProp("Globex", creditLimit), EQ, Money(50000)) |
 | FACT | `<Name>'s <property> is <value>` | `Globex's credit limit is $50,000` | Same as above |
+
+**Clause sealed interface extension.** `NameType` is a new variant of the `Clause` sealed interface:
+
+```java
+record NameType(String name, TypeId type) implements Clause {}
+```
+
+This is a cross-cutting change. The existing `Clause` variants are: `Compare`, `Between`, `State`, `Exists`, `SameThing`, `DateRelation`, `Change`, `Not`. Every exhaustive switch on `Clause` must be updated:
+
+| Site | Module | Handling of NameType |
+|---|---|---|
+| `TreeNormaliser.normalise()` | `rule-language-api` | Identity — no normalisation needed |
+| `ClauseRenderer.renderClause()` | `rule-language` | Render as `"<name> is a <type>"` |
+| `MvelFilterCompiler.compileClause()` | `rule-language` | Throw `NotCompilable` — NameType is not a filter |
+
+Non-exhaustive sites (`ScopeWalker.registerIntroductions()`, `DrlPlanner`) handle NameType implicitly as a no-op — correct, since NameType is a declaration, not a condition or rule element.
+
+**FACT statements reuse existing `Clause` variants.** A fact like `the credit limit of Globex is $50,000` produces a `Clause.Compare` tree with the named thing's property as the left-hand value and the asserted value on the right. The `StatementKind.FACT` marker distinguishes semantic intent — a `Compare` from a FACT asserts state; from a CONDITION it tests for it. No new `Fact` variant is needed; the pseudo-syntax in the table above is for readability.
 
 ### 9.2 StatementKind
 
@@ -429,6 +506,8 @@ public interface AdmissionStore {
 }
 ```
 
+**Semantic distinction.** `invalidate` marks an entry as stale — the entry is retained for diagnostics, but `lookup` skips it. Used when re-verification fails (§10.5) or the model changes (§10.6). `remove` deletes the entry entirely — used for administrative cleanup or when an entry is known to be incorrect. The distinction matters for SPI implementors: `invalidate` preserves history; `remove` erases it.
+
 ### 10.3 ExactStatementEntry
 
 ```java
@@ -437,13 +516,16 @@ public record ExactStatementEntry(
     String canonicalKey,       // "the invoice total is over <MONEY>"
     Clause tree,               // the tree with placeholder values
     StatementKind kind,
-    List<PlaceholderSlot> slots // positions and types of literal placeholders
+    List<PlaceholderSlot> slots, // positions and types of literal placeholders
+    String modelVersion        // model version at admission time
 ) {
     public record PlaceholderSlot(int position, String type) {} // MONEY, NUMBER, DATE, TEXT, etc.
 }
 ```
 
 Lookup: canonicalize incoming text, replace literals with typed placeholders, exact-match against stored entries. On hit, bind actual literal values into the stored tree.
+
+**Serialization constraint.** `ExactStatementEntry` embeds a `Clause tree`. For the in-memory default, this is trivial. Future persistence modules implementing the `AdmissionStore` SPI must serialize the entire `Clause` tree. Adding new `Clause` variants (e.g., `NameType`) requires forward-compatible serialization — the persistence module must handle unknown variants gracefully (reject or ignore). The serialization format is out of scope for this sub-project but is a known constraint on the API.
 
 ### 10.4 Regression guard
 
@@ -453,6 +535,12 @@ An admitted exact-statement entry never changes the reading of any other stateme
 
 When an admission lookup hits, the stored tree is re-verified against the current verification pipeline (D40 revised). If re-verification fails (because verification rules have been strengthened since the entry was admitted), the entry is invalidated via `AdmissionStore.invalidate()` and matching proceeds to the tiers.
 
+**Anti-cycling guard.** When an invalidated entry exists for a canonical key and the miss path produces the same canonical key with the same tree (same normalised structure), `admit()` is a no-op — the entry is not re-admitted. This prevents the cycle: invalidate → tiers miss → external normalisation produces same tree → re-admit → next occurrence re-verifies → fails → invalidate again. A re-admission is accepted only if the tree differs from the previously invalidated one (the external normaliser produced a different reading) or if the verification pipeline has changed since the invalidation.
+
+### 10.6 Model change
+
+When the model changes (types renamed, relations added/removed, enum values changed), the `modelVersion` stored in each `ExactStatementEntry` no longer matches the current model version. On admission lookup, entries with a stale `modelVersion` are treated as invalidated — the stored tree may reference model members that no longer exist. The `InMemoryAdmissionStore` checks `modelVersion` on lookup and invalidates stale entries automatically. External persistence implementations must do the same.
+
 ## 11. Diagnostics
 
 ### 11.1 MatchDiagnostic
@@ -461,11 +549,14 @@ When an admission lookup hits, the stored tree is re-verified against the curren
 public record MatchDiagnostic(List<TierDiagnostic> tiers) {
     public sealed interface TierDiagnostic {
         record StrictDiagnostic(String nearestShape, List<String> nearestExamples) implements TierDiagnostic {}
-        record SchemaDiagnostic(String closestStage, String stoppedBy, List<String> candidates) implements TierDiagnostic {}
+        record SchemaDiagnostic(String closestStage, String stoppedBy, List<String> candidates,
+                                boolean candidateCapped, String cappedAtStage) implements TierDiagnostic {}
         record FlexibleDiagnostic(List<String> unknownWords, String failedStep) implements TierDiagnostic {}
     }
 }
 ```
+
+`SchemaDiagnostic.candidateCapped` and `cappedAtStage` are populated from `PrePassResult` (§5.2). When `true`, the diagnostic consumer knows the pre-pass was incomplete — some stages were skipped due to the candidate cap.
 
 ### 11.2 Diagnostic sources
 
@@ -478,6 +569,8 @@ public record MatchDiagnostic(List<TierDiagnostic> tiers) {
 ## 12. Slot ambiguity enumeration fix
 
 Prerequisite from work notes: `ClauseChecker` currently takes `parses.get(0)` per slot rather than enumerating all slot parse combinations. This must be fixed before the tier orchestrator can correctly detect ambiguity. The fix enumerates all combinations of slot parses and checks each — accepting only if exactly one produces a distinct normalised tree.
+
+**Combinatorial bound.** With N slots each having M parses, full enumeration produces M^N combinations. The mean of 4.1 readings per item (§8.3) suggests this is usually small, but under full enumeration the max could exceed the old `get(0)` baseline of 44. A `MAX_SLOT_COMBINATIONS = 256` cap limits the enumeration. If a shape produces more than 256 slot combinations, it is treated as ambiguous (too many readings to disambiguate) and reported with a diagnostic: "slot combination limit exceeded — N slots × M parses". This cap is independent of the assembler's `MAX_TREES = 1000` and the pre-pass's `MAX_CANDIDATES = 64`.
 
 ## 13. Experiment harness
 
