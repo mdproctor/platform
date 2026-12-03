@@ -46,7 +46,7 @@ result      Unmatched → miss path → external normalisation → exact-stateme
 - Experiment harness: Java JUnit with TSV sentence/attack sets (D46).
 - Slot ambiguity enumeration fix in `ClauseChecker` (prerequisite from work notes).
 
-**Out, and where it goes** — each deferred item has a GitHub issue to prevent it from being lost.
+**Out, and where it goes** — each deferred item will have a GitHub issue filed before this spec leaves draft.
 - Persistence for `AdmissionStore`: separate module implementing the SPI. Deferred until repetition rates are measured. → **#TBD** (to be filed).
 - Waiting consumers (whether a consumer may wait for normalisation for the current occurrence): open decision. → **#TBD** (to be filed).
 - Widening automatic admission (the seven further checks from round 8): not a precondition. → **#TBD** (to be filed).
@@ -308,11 +308,11 @@ All four verifiers run on every accepted reading (batch). All failures are repor
 public class VerificationPipeline {
     public VerificationResult verify(Clause tree, String originalText,
                                       Lexicon lexicon, ModelDescriptor model,
-                                      List<Clause> itemContext) {
+                                      List<Clause> itemContext, TypeId rootType) {
         List<VerificationFailure> failures = new ArrayList<>();
         failures.addAll(conservationCheck.check(tree, originalText, lexicon));
         failures.addAll(constructionRules.check(tree, model));
-        failures.addAll(noInventedThings.check(tree, itemContext, model));
+        failures.addAll(noInventedThings.check(tree, itemContext, model, rootType));
         failures.addAll(consistencyCheck.check(itemContext, model));
         return failures.isEmpty()
             ? VerificationResult.passed()
@@ -342,6 +342,7 @@ Every meaning-carrying word in the text must appear **in the tree**, same count,
 | `Value.Prop` | property words from `PropertyDescriptor.words()` |
 | `Value.Literal` | literal text |
 | `Thing.Nav` | relation target-type word |
+| `Thing.Named` | name string (literal word in text) |
 
 **Known gaps (from research §8.5).** Words not yet mapped: `in`, `least`, `was`, `while`, `list`, `empty`. Tree operators not yet mapped back: `filters`, `except`, `more_than_after`, `some`. These gaps both hide wrong accepts (a word is in the text but not checked against the tree) and reject right ones (a word is in the text but not in the mapping table, so it's flagged as UNKNOWN). This sub-project closes the word list gaps; tree operator mapping is tracked as a known limitation for iterative closure.
 
@@ -441,8 +442,25 @@ Mean 4.1 readings per item (max 44 observed in experiments). No hard cap beyond 
 |---|---|---|---|
 | NAME_TYPE | `<Name> is a <Type>` | `Globex is a company` | Clause.NameType(name="Globex", type=Company) |
 | NAME_TYPE | `the <type> <Name>` | `the customer Alice` | Clause.NameType(name="Alice", type=Customer) |
-| FACT | `the <property> of <Name> is <value>` | `the credit limit of Globex is $50,000` | Clause.Compare(Value.NamedProp("Globex", creditLimit), EQ, Money(50000)) |
+| FACT | `the <property> of <Name> is <value>` | `the credit limit of Globex is $50,000` | Clause.Compare(Value.Prop(Thing.Named("Globex", Company), creditLimit), EQ, Money(50000)) |
 | FACT | `<Name>'s <property> is <value>` | `Globex's credit limit is $50,000` | Same as above |
+
+**Thing sealed interface extension.** Named things in FACT statements are identified by name, not by binding or navigation. The existing `Thing` variants are `Bound`, `Nav`, `Select` — none carry a name string. A new variant represents things identified by name:
+
+```java
+record Named(String name, TypeId type) implements Thing {}
+```
+
+This is a cross-cutting change. Every exhaustive switch on `Thing` must be updated:
+
+| Site | Module | Handling of Named |
+|---|---|---|
+| `ClauseRenderer.renderThing()` | `rule-language` | Render as the name string (e.g., `"Globex"`) |
+| `MvelFilterCompiler` (thing compilation) | `rule-language` | Throw `NotCompilable` — named things in MVEL filters not supported |
+
+**FACT trees use existing `Value.Prop`.** A fact like `the credit limit of Globex is $50,000` produces `Value.Prop(Thing.Named("Globex", Company), creditLimit)`. This reuses the existing `Value.Prop(Thing thing, MemberId property)` pattern — no new `Value` variant is needed. The `Thing.Named` variant slots into `Value.Prop` naturally because a named thing IS a thing, just identified by name instead of by binding.
+
+The §7.2 `TreeConservationCheck` tree-to-word mapping table must include `Thing.Named`: the name string maps to a LITERAL-class word in the original text.
 
 **Clause sealed interface extension.** `NameType` is a new variant of the `Clause` sealed interface:
 
@@ -460,7 +478,7 @@ This is a cross-cutting change. The existing `Clause` variants are: `Compare`, `
 
 Non-exhaustive sites (`ScopeWalker.registerIntroductions()`, `DrlPlanner`) handle NameType implicitly as a no-op — correct, since NameType is a declaration, not a condition or rule element.
 
-**FACT statements reuse existing `Clause` variants.** A fact like `the credit limit of Globex is $50,000` produces a `Clause.Compare` tree with the named thing's property as the left-hand value and the asserted value on the right. The `StatementKind.FACT` marker distinguishes semantic intent — a `Compare` from a FACT asserts state; from a CONDITION it tests for it. No new `Fact` variant is needed; the pseudo-syntax in the table above is for readability.
+**FACT statements reuse existing `Clause` variants.** A fact like `the credit limit of Globex is $50,000` produces a `Clause.Compare` tree with the named thing's property as the left-hand value and the asserted value on the right. The `StatementKind.FACT` marker distinguishes semantic intent — a `Compare` from a FACT asserts state; from a CONDITION it tests for it. No new `Fact` variant is needed.
 
 ### 9.2 StatementKind
 
@@ -468,7 +486,7 @@ Non-exhaustive sites (`ScopeWalker.registerIntroductions()`, `DrlPlanner`) handl
 public enum StatementKind { CONDITION, FACT, NAME_TYPE }
 ```
 
-The `ClauseResult.Accepted` result gains a `statementKind()` accessor. For backward compatibility, existing condition shapes return `CONDITION`. New fact and name-type shapes return `FACT` or `NAME_TYPE`.
+**API change.** `ClauseResult.Accepted` is a record in `rule-language-api` with 2 components: `Clause tree` and `String canonicalText`. Adding `StatementKind kind` as a third component changes the canonical constructor and breaks every call site that constructs an `Accepted`. The field is `StatementKind kind`, positioned after `canonicalText`. The compact constructor default: `if (kind == null) { kind = StatementKind.CONDITION; }` — existing condition shapes get `CONDITION` without requiring callers to change until they handle facts or name-types.
 
 Facts and conditions may produce the same tree shapes (e.g., both `Clause.State`). The kind marker distinguishes semantic intent — a `Clause.State` tree from a FACT asserts current state; from a CONDITION it tests for it. Consumers must check the marker, not the tree shape alone.
 
@@ -539,7 +557,7 @@ When an admission lookup hits, the stored tree is re-verified against the curren
 
 ### 10.6 Model change
 
-When the model changes (types renamed, relations added/removed, enum values changed), the `modelVersion` stored in each `ExactStatementEntry` no longer matches the current model version. On admission lookup, entries with a stale `modelVersion` are treated as invalidated — the stored tree may reference model members that no longer exist. The `InMemoryAdmissionStore` checks `modelVersion` on lookup and invalidates stale entries automatically. External persistence implementations must do the same.
+When the model changes (types renamed, relations added/removed, enum values changed), the `modelVersion` stored in each `ExactStatementEntry` no longer matches the current model version. `StatementMatcher` performs the model version check after `lookup()` returns: if the entry's `modelVersion` does not match the current model version, the entry is treated as stale — `StatementMatcher` calls `invalidate()` on the entry and proceeds to the tiers. This keeps the `AdmissionStore` SPI generic (no model version parameter on `lookup()`) and centralises the version check in the orchestrator where the current model version is already known.
 
 ## 11. Diagnostics
 
