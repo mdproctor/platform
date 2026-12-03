@@ -118,7 +118,7 @@ public final class ClauseChecker {
         // Step 3: Complete-match query
         // Convert our string tokens to AnnotatedTokens for the matcher
         var annotated = new ArrayList<io.casehub.template.registry.AnnotatedToken>();
-        int pos = 0;
+        int pos       = 0;
         for (String t : normalised) {
             annotated.add(new io.casehub.template.registry.AnnotatedToken(
                     t, t, "NN", pos, pos + t.length()));
@@ -137,15 +137,16 @@ public final class ClauseChecker {
         for (var match : matches.matches()) {
             String shapeKey = match.ref().templateName();
 
-            // Determine slot roles from the shape key and slot names
-            Map<String, ResolvedPhrase> resolvedSlots = new LinkedHashMap<>();
-            boolean allResolved = true;
+            // Collect all parses per slot
+            List<String>               slotNames     = new ArrayList<>();
+            List<List<ResolvedPhrase>> parsesPerSlot = new ArrayList<>();
+            boolean                    allResolved   = true;
 
             for (var entry : match.slots().entrySet()) {
                 String slotName = entry.getKey();
                 List<String> slotTokens = entry.getValue().stream()
-                        .map(at -> at.surface())
-                        .toList();
+                                               .map(at -> at.surface())
+                                               .toList();
 
                 String role = inferSlotRole(slotName);
                 List<ResolvedPhrase> parses = PhraseResolver.resolve(
@@ -156,15 +157,19 @@ public final class ClauseChecker {
                     break;
                 }
 
-                // For now, take the first parse. A full implementation would
-                // enumerate all combinations.
-                resolvedSlots.put(slotName, parses.get(0));
+                slotNames.add(slotName);
+                parsesPerSlot.add(parses);
             }
 
-            if (!allResolved) continue;
+            if (!allResolved) {continue;}
 
-            List<Clause> bound = ClauseBinder.bind(shapeKey, resolvedSlots, descriptor);
-            allTrees.addAll(bound);
+            // Enumerate all slot parse combinations (Cartesian product)
+            List<Map<String, ResolvedPhrase>> combinations = enumerateSlotCombinations(slotNames, parsesPerSlot);
+
+            for (Map<String, ResolvedPhrase> resolvedSlots : combinations) {
+                List<Clause> bound = ClauseBinder.bind(shapeKey, resolvedSlots, descriptor);
+                allTrees.addAll(bound);
+            }
         }
 
         if (allTrees.isEmpty()) {
@@ -173,13 +178,13 @@ public final class ClauseChecker {
 
         // Step 6: Normalise and deduplicate
         List<Clause> normalised2 = allTrees.stream()
-                .map(TreeNormaliser::normalise)
-                .toList();
+                                           .map(TreeNormaliser::normalise)
+                                           .toList();
 
         Set<Clause> distinct = new LinkedHashSet<>(normalised2);
 
         if (distinct.size() == 1) {
-            Clause tree = distinct.iterator().next();
+            Clause tree      = distinct.iterator().next();
             String canonical = renderer.render(tree, rootType);
             return new ClauseResult.Accepted(tree, canonical);
         }
@@ -187,8 +192,8 @@ public final class ClauseChecker {
         // Ambiguous: 2+ distinct trees
         List<Clause> readings = new ArrayList<>(distinct);
         List<String> texts = readings.stream()
-                .map(c -> renderer.render(c, rootType))
-                .toList();
+                                     .map(c -> renderer.render(c, rootType))
+                                     .toList();
         return new ClauseResult.Ambiguous(readings, texts);
     }
 
@@ -213,6 +218,52 @@ public final class ClauseChecker {
             default -> slotName;
         };
     }
+
+    private static final int MAX_SLOT_COMBINATIONS = 256;
+
+    private static List<Map<String, ResolvedPhrase>> enumerateSlotCombinations(
+            List<String> slotNames, List<List<ResolvedPhrase>> parsesPerSlot) {
+        long total = 1;
+        for (List<ResolvedPhrase> parses : parsesPerSlot) {
+            total *= parses.size();
+            if (total > MAX_SLOT_COMBINATIONS) {break;}
+        }
+        if (total > MAX_SLOT_COMBINATIONS) {
+            // Too many combinations — treat as ambiguous by returning all first-parses
+            // plus enough alternatives to signal ambiguity
+            Map<String, ResolvedPhrase> first  = new LinkedHashMap<>();
+            Map<String, ResolvedPhrase> second = new LinkedHashMap<>();
+            for (int i = 0; i < slotNames.size(); i++) {
+                first.put(slotNames.get(i), parsesPerSlot.get(i).get(0));
+                second.put(slotNames.get(i), parsesPerSlot.get(i).size() > 1
+                                             ? parsesPerSlot.get(i).get(1)
+                                             : parsesPerSlot.get(i).get(0));
+            }
+            return List.of(first, second);
+        }
+
+        List<Map<String, ResolvedPhrase>> result  = new ArrayList<>();
+        int[]                             indices = new int[slotNames.size()];
+        while (true) {
+            Map<String, ResolvedPhrase> combo = new LinkedHashMap<>();
+            for (int i = 0; i < slotNames.size(); i++) {
+                combo.put(slotNames.get(i), parsesPerSlot.get(i).get(indices[i]));
+            }
+            result.add(combo);
+
+            // Advance indices (odometer-style)
+            int carry = slotNames.size() - 1;
+            while (carry >= 0) {
+                indices[carry]++;
+                if (indices[carry] < parsesPerSlot.get(carry).size()) {break;}
+                indices[carry] = 0;
+                carry--;
+            }
+            if (carry < 0) {break;}
+        }
+        return result;
+    }
+
 
     private Diagnostic buildDiagnostic(List<String> tokens, TypeDescriptor rootType) {
         String       text         = String.join(" ", tokens);
