@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="480" fill="#f8fafc" rx="8"/>
+
+  <!-- Title -->
+  <text x="360" y="30" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Statement Matching — Additive Tiers with Independent Verification</text>
+
+  <!-- Input -->
+  <rect x="280" y="50" width="160" height="36" rx="6" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="360" y="73" text-anchor="middle" font-size="12" fill="#1e40af">incoming text</text>
+
+  <!-- Arrow down -->
+  <line x1="360" y1="86" x2="360" y2="108" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Admission lookup -->
+  <rect x="280" y="110" width="160" height="36" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="360" y="133" text-anchor="middle" font-size="11" font-weight="500" fill="#92400e">Admission Lookup (O(1))</text>
+
+  <!-- Arrow down (miss) -->
+  <line x1="360" y1="146" x2="360" y2="170" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="372" y="163" font-size="9" fill="#64748b">miss</text>
+
+  <!-- Hit arrow right -->
+  <line x1="440" y1="128" x2="530" y2="128" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <text x="485" y="122" font-size="9" fill="#92400e">hit → re-verify</text>
+
+  <!-- Tier boxes - stacked to show additive -->
+  <!-- Strict -->
+  <rect x="60" y="176" width="600" height="50" rx="6" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="90" y="197" font-size="12" font-weight="600" fill="#166534">Strict</text>
+  <text x="90" y="213" font-size="10" fill="#166534">ClauseChecker on original text — canonical shapes + word classes</text>
+  <text x="560" y="210" font-size="9" fill="#166534" font-style="italic">safe ✓</text>
+
+  <!-- Schema (overlapping to show additive) -->
+  <rect x="60" y="232" width="600" height="50" rx="6" fill="#e0f2fe" stroke="#0ea5e9" stroke-width="1.5"/>
+  <text x="90" y="253" font-size="12" font-weight="600" fill="#0c4a6e">Schema = Strict + Pre-pass</text>
+  <text x="90" y="269" font-size="10" fill="#0c4a6e">7 stages: SPLIT → EQ → REF → CTX → CLAUSE → FP → L1FIX</text>
+  <text x="530" y="266" font-size="9" fill="#0c4a6e" font-style="italic">83–92% ✓</text>
+
+  <!-- Flexible (overlapping) -->
+  <rect x="60" y="288" width="600" height="50" rx="6" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+  <text x="90" y="309" font-size="12" font-weight="600" fill="#9d174d">Flexible = Schema + Assembler</text>
+  <text x="90" y="325" font-size="10" fill="#9d174d">classify → reject unknowns → enumerate trees → accept-if-one</text>
+  <text x="530" y="322" font-size="9" fill="#9d174d" font-style="italic">release-gated ⚠</text>
+
+  <!-- Short-circuit label -->
+  <text x="680" y="210" font-size="9" fill="#64748b" text-anchor="end" transform="rotate(-90, 680, 240)">short-circuit on first match</text>
+
+  <!-- Arrow down to verification -->
+  <line x1="360" y1="338" x2="360" y2="358" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="372" y="353" font-size="9" fill="#64748b">1 tree</text>
+
+  <!-- Verification pipeline -->
+  <rect x="100" y="362" width="520" height="44" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="360" y="380" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Independent Verification (batch — all run)</text>
+  <text x="360" y="396" text-anchor="middle" font-size="10" fill="#475569">conservation · construction rules · no invented things · consistency</text>
+
+  <!-- Arrow down -->
+  <line x1="360" y1="406" x2="360" y2="426" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Result -->
+  <rect x="240" y="428" width="100" height="32" rx="6" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="290" y="449" text-anchor="middle" font-size="11" font-weight="500" fill="#166534">Accepted</text>
+
+  <rect x="380" y="428" width="100" height="32" rx="6" fill="#fee2e2" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="430" y="449" text-anchor="middle" font-size="11" font-weight="500" fill="#991b1b">Rejected</text>
+
+  <!-- Unmatched path -->
+  <line x1="160" y1="338" x2="80" y2="338" stroke="#475569" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <line x1="80" y1="338" x2="80" y2="445" stroke="#475569" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <text x="58" y="395" font-size="9" fill="#64748b" transform="rotate(-90, 58, 395)">0 trees</text>
+
+  <rect x="30" y="448" width="130" height="28" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="95" y="466" text-anchor="middle" font-size="10" font-weight="500" fill="#92400e">Miss path →</text>
+
+  <!-- Admission arrow back -->
+  <line x1="530" y1="460" x2="600" y2="460" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <line x1="600" y1="460" x2="600" y2="128" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <text x="612" y="300" font-size="9" fill="#92400e" transform="rotate(-90, 612, 300)">exact-statement entry</text>
+</svg>

@@ -14,3 +14,4 @@
 | [2026-12-01-mdp03-walking-the-sealed-tree.md](2026-12-01-mdp03-walking-the-sealed-tree.md) | 2026-12-01 | DomainAnnotationHandler SPI and recursive callHandlers for sealed ResolvedStep tree |
 | [2026-12-01-mdp04-audit-trail-stopped-at-the-door.md](2026-12-01-mdp04-audit-trail-stopped-at-the-door.md) | 2026-12-01 | CatalogStepRunner now surfaces #@audit annotations in Result.executionMetadata — closing the gap between annotation parsing and step execution |
 | [2026-12-03-mdp01-step-engine-labels.md](2026-12-03-mdp01-step-engine-labels.md) | 2026-12-03 | Wired AnnotationContext through PlaybookRunnerCore, added JPA contract test for StaticCredentialStore, fixed String-to-LocalDate coercion in PluginScanner |
+| [2026-12-03-mdp01-matching-what-agents-actually-say.md](2026-12-03-mdp01-matching-what-agents-actually-say.md) | 2026-12-03 | Design session for run-time statement matching: three additive tiers, independent verification, admission miss path |
