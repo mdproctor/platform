@@ -1,0 +1,10 @@
+Y1-R01-a	billing	An order's date is more than 2 years before now.	cond
+Y1-R01-b	billing	An order was placed over two years ago.	cond
+Y1-R02-a	billing	A customer has no invoices.	cond
+Y1-R02-b	billing	The invoice list of a customer is empty.	cond
+Y1-R03-a	billing	An account has the number CH-0042.	cond
+Y1-R03-b	billing	The number of an account is CH-0042.	cond
+Y1-R04-a	billing	An order's product is named Gizmo.	cond
+Y1-R04-b	billing	The product of an order has the name Gizmo.	cond
+Y1-R05-a	billing	There is a product with category subscription that has an order whose customer has status closed.	cond
+Y1-R05-b	billing	An order of a subscription product belongs to a customer whose status is closed.	cond
