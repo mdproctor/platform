@@ -58,6 +58,7 @@ public final class PhraseResolver {
         switch (slotRole) {
             case "property", "date" -> resolveProperty(tokens, rootType, descriptor, lexicon, results);
             case "value", "low", "high" -> resolveValue(tokens, rootType, descriptor, lexicon, results);
+            case "name" -> resolveName(tokens, results);
             case "owner" -> resolveOwnerOrThing(tokens, rootType, descriptor, lexicon, results);
             case "thing" -> resolveThingIntro(tokens, rootType, descriptor, lexicon, results);
             case "things" -> resolveThings(tokens, rootType, descriptor, lexicon, results);
@@ -195,6 +196,7 @@ public final class PhraseResolver {
 
         // Try as a property reference (for property-vs-property comparisons)
         resolveProperty(tokens, rootType, descriptor, lexicon, results);
+
     }
 
     private static void resolveStateWord(String word, TypeDescriptor rootType,
@@ -368,6 +370,15 @@ public final class PhraseResolver {
             results.add(new ResolvedPhrase.DurationValue(d, text));
         }
     }
+
+    private static void resolveName(List<String> tokens, List<ResolvedPhrase> results) {
+        String text = String.join(" ", tokens);
+        if (!text.isEmpty()) {
+            results.add(new ResolvedPhrase.LiteralValue(
+                    new io.casehub.rule.language.api.tree.Value.Literal(text, text, null)));
+        }
+    }
+
 
     // ── Event ───────────────────────────────────────────────────
 

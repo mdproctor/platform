@@ -97,7 +97,12 @@ public final class ClauseBinder {
                  "AVERAGE_GT", "AVERAGE_LT", "AVERAGE_GE", "AVERAGE_LE" ->
                 bindAggregate(shapeKey, slots, results, descriptor);
 
-            default -> {} // Unknown shape key — no binding
+            default -> {
+                if (shapeKey.startsWith("NAME_TYPE_")) {
+                    String typeName = shapeKey.substring("NAME_TYPE_".length());
+                    bindNameType(typeName, slots, results, descriptor);
+                }
+            }
         }
 
         return results;
@@ -285,6 +290,21 @@ public final class ClauseBinder {
             results.add(new Clause.SameThing(a, b, different));
         }
     }
+
+    private static void bindNameType(String typeName, Map<String, ResolvedPhrase> slots,
+                                     List<Clause> results, ModelDescriptor descriptor) {
+        var valueSlot = slots.get("name");
+        if (valueSlot instanceof ResolvedPhrase.LiteralValue lit) {
+            String         name = lit.literal().text();
+            TypeDescriptor td   = descriptor.type(typeName);
+            if (td != null) {
+                var typeId = new io.casehub.rule.language.api.TypeId(
+                        descriptor.name(), typeName);
+                results.add(new Clause.NameType(name, typeId));
+            }
+        }
+    }
+
 
     private static void bindAggregate(String shapeKey, Map<String, ResolvedPhrase> slots,
                                       List<Clause> results, ModelDescriptor descriptor) {

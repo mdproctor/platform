@@ -137,6 +137,14 @@ public final class ClauseShapes {
         register(defs, "AVERAGE_GE", "the average ${property} of ${owner} is at least ${value}");
         register(defs, "AVERAGE_LE", "the average ${property} of ${owner} is at most ${value}");
 
+        // ── Name-typing ─────────────────────────────────────────
+        // "Globex is a customer"
+        for (var type : descriptor.allTypes()) {
+            String key = "NAME_TYPE_" + type.name();
+            register(defs, key, "${name} is a " + type.word());
+            register(defs, key, "${name} is an " + type.word());
+        }
+
         // ── Event clauses ───────────────────────────────────────
         // Model-specific event clauses are registered from the descriptor
         for (var type : descriptor.allTypes()) {
