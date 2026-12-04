@@ -4,7 +4,6 @@ import io.casehub.rule.language.ClauseChecker;
 import io.casehub.rule.language.Lexicon;
 import io.casehub.rule.language.api.*;
 import io.casehub.rule.language.api.tree.Clause;
-import io.casehub.rule.language.api.tree.TreeNormaliser;
 import io.casehub.rule.language.assembler.Assembler;
 import io.casehub.rule.language.prepass.PrePassPipeline;
 import io.casehub.rule.language.verification.VerificationPipeline;
@@ -42,7 +41,7 @@ public final class StatementMatcher {
             if (entry.isPresent()) {
                 var e = entry.get();
                 var verResult = VerificationPipeline.verify(
-                        e.tree(), text, lexicon, model, List.of(), rootType);
+                        e.tree(), e.canonicalKey(), lexicon, model, List.of(), rootType);
                 if (verResult.passed()) {
                     return new MatchResult.Accepted(e.tree(), e.canonicalKey(),
                             e.kind(), MatchResult.TierSource.ADMITTED, verResult);
