@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class ClauseCheckerThreadSafetyTest {
+class ClauseCheckerExampleControlTest {
 
     static ModelDescriptor billing;
     static ClauseChecker checker;
