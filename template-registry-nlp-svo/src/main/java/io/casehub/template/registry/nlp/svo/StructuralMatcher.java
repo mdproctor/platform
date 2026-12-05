@@ -65,6 +65,7 @@ public final class StructuralMatcher {
                                             CriticalWordTable criticalWords) {
         Objects.requireNonNull(tokens, "tokens");
         Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(criticalWords, "criticalWords");
         int             n              = elements.size();
         int[]           minTokensAfter = computeMinTokensAfter(n, criticalWords);
         List<Alignment> out            = new ArrayList<>();
