@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif">
+  <style>
+    .label { font-size: 12px; fill: #374151; }
+    .title { font-size: 14px; fill: #1f2937; font-weight: 600; }
+    .token { font-size: 11px; fill: #1f2937; font-family: 'SF Mono', 'Menlo', monospace; }
+    .dim { fill: #9ca3af; }
+    .match-line { stroke: #059669; stroke-width: 2; fill: none; }
+    .fail-line { stroke: #dc2626; stroke-width: 1.5; stroke-dasharray: 4,3; fill: none; }
+    .box { fill: #f9fafb; stroke: #d1d5db; stroke-width: 1; rx: 4; }
+    .match-box { fill: #ecfdf5; stroke: #059669; stroke-width: 1.5; rx: 4; }
+    .fail-box { fill: #fef2f2; stroke: #dc2626; stroke-width: 1; rx: 4; }
+    .phrase-box { fill: #eff6ff; stroke: #3b82f6; stroke-width: 1.5; rx: 4; stroke-dasharray: 6,3; }
+  </style>
+
+  <!-- Title -->
+  <text x="360" y="24" text-anchor="middle" class="title">Multi-Token Phrase Matching in alignAll()</text>
+
+  <!-- Pattern row -->
+  <text x="20" y="62" class="label" font-weight="600">Pattern:</text>
+  <rect x="90" y="46" width="40" height="26" class="box"/>
+  <text x="110" y="63" text-anchor="middle" class="token">is</text>
+  <rect x="140" y="46" width="40" height="26" class="box"/>
+  <text x="160" y="63" text-anchor="middle" class="token">not</text>
+  <rect x="190" y="46" width="80" height="26" class="box"/>
+  <text x="230" y="63" text-anchor="middle" class="token">${state}</text>
+
+  <!-- Input row -->
+  <text x="20" y="112" class="label" font-weight="600">Input:</text>
+  <rect x="90" y="96" width="55" height="26" class="box"/>
+  <text x="117" y="113" text-anchor="middle" class="token">isn't</text>
+  <rect x="155" y="96" width="70" height="26" class="box"/>
+  <text x="190" y="113" text-anchor="middle" class="token">overdue</text>
+
+  <!-- Step 1: single-token fails -->
+  <text x="340" y="62" class="label" font-weight="600">Step 1: Single-token</text>
+  <rect x="340" y="70" width="170" height="30" class="fail-box"/>
+  <text x="425" y="89" text-anchor="middle" class="token">matches("is", "isn't") → ✗</text>
+
+  <!-- Step 2: phrase lookahead -->
+  <text x="340" y="128" class="label" font-weight="600">Step 2: Phrase lookahead</text>
+  <rect x="90" y="140" width="90" height="30" class="phrase-box"/>
+  <text x="135" y="159" text-anchor="middle" class="token">is not</text>
+  <text x="195" y="159" class="label dim">→ 2 pattern elements</text>
+
+  <rect x="340" y="140" width="210" height="30" class="match-box"/>
+  <text x="445" y="159" text-anchor="middle" class="token">matches("is not", "isn't") → ✓</text>
+  <text x="560" y="159" class="label dim">(contraction)</text>
+
+  <!-- Arrow showing phrase grouping -->
+  <path d="M 110 72 L 110 140" class="match-line" marker-end="url(#arrow-green)"/>
+  <path d="M 160 72 L 160 140" class="match-line" marker-end="url(#arrow-green)"/>
+
+  <!-- Divider -->
+  <line x1="20" y1="195" x2="700" y2="195" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Second example: equivalence -->
+  <text x="20" y="222" class="label" font-weight="600">Pattern:</text>
+  <rect x="90" y="206" width="65" height="26" class="box"/>
+  <text x="122" y="223" text-anchor="middle" class="token">greater</text>
+  <rect x="165" y="206" width="45" height="26" class="box"/>
+  <text x="187" y="223" text-anchor="middle" class="token">than</text>
+  <rect x="220" y="206" width="80" height="26" class="box"/>
+  <text x="260" y="223" text-anchor="middle" class="token">${value}</text>
+
+  <text x="20" y="272" class="label" font-weight="600">Input:</text>
+  <rect x="90" y="256" width="50" height="26" class="box"/>
+  <text x="115" y="273" text-anchor="middle" class="token">over</text>
+  <rect x="150" y="256" width="45" height="26" class="box"/>
+  <text x="172" y="273" text-anchor="middle" class="token">500</text>
+
+  <text x="340" y="222" class="label" font-weight="600">Step 1: Single-token</text>
+  <rect x="340" y="230" width="200" height="30" class="fail-box"/>
+  <text x="440" y="249" text-anchor="middle" class="token">matches("greater", "over") → ✗</text>
+
+  <text x="340" y="288" class="label" font-weight="600">Step 2: Phrase lookahead</text>
+  <rect x="90" y="300" width="120" height="30" class="phrase-box"/>
+  <text x="150" y="319" text-anchor="middle" class="token">greater than</text>
+
+  <rect x="340" y="300" width="250" height="30" class="match-box"/>
+  <text x="465" y="319" text-anchor="middle" class="token">matches("greater than", "over") → ✓</text>
+  <text x="600" y="319" class="label dim">(equivalence)</text>
+
+  <path d="M 122 232 L 122 300" class="match-line" marker-end="url(#arrow-green)"/>
+  <path d="M 187 232 L 187 300" class="match-line" marker-end="url(#arrow-green)"/>
+
+  <!-- Divider -->
+  <line x1="20" y1="355" x2="700" y2="355" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Pruning note -->
+  <text x="20" y="382" class="label" font-weight="600">Pruning bound:</text>
+  <text x="130" y="382" class="token">requiredAfter counts each literal = 1 token</text>
+  <text x="130" y="400" class="token">minTokensAfter groups consecutive literals = 1 token minimum</text>
+  <rect x="122" y="390" width="380" height="16" class="match-box" opacity="0.3"/>
+
+  <!-- Arrow markers -->
+  <defs>
+    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M 0 0 L 8 3 L 0 6 z" fill="#059669"/>
+    </marker>
+  </defs>
+</svg>
