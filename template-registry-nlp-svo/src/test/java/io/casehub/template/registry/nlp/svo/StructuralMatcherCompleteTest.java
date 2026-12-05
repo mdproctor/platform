@@ -1,6 +1,7 @@
 package io.casehub.template.registry.nlp.svo;
 
 import io.casehub.template.registry.AnnotatedToken;
+import io.casehub.template.registry.CriticalWordTable;
 import io.casehub.template.registry.MatchingStrategy;
 import io.casehub.template.registry.NlpTokenizer;
 import org.junit.jupiter.api.BeforeAll;
@@ -165,6 +166,88 @@ class StructuralMatcherCompleteTest {
                     "Should find at least one complete alignment");
         }
     }
+
+    @Nested
+    class CriticalWordTableIntegration {
+
+        static final CriticalWordTable TABLE = CriticalWordTable.loadDefault();
+
+        @Test
+        void verbFormMatchesInSurfaceMode() {
+            // "approves" matches template literal "approve" via verb form table
+            var matcher = StructuralMatcher.compile("the manager must approve the ${subject}", TOK);
+            var tokens  = TOK.tokenize("the manager must approves the request");
+            var result  = matcher.matchAllComplete(tokens, StructuralMatcher.LiteralMode.SURFACE, 10000, TABLE);
+
+            assertEquals(1, result.alignments().size(),
+                         "Should match: 'approves' is a verb form of 'approve'");
+            assertEquals("request", joinSlot(result.alignments().get(0).slots().get("subject")));
+        }
+
+        @Test
+        void contractionMatchesExpandedFormInSurfaceMode() {
+            // "isn't" (1 input token) matches template "is not" (2 pattern literals)
+            var matcher = StructuralMatcher.compile("the ${subject} is not ${state}", TOK);
+            var tokens  = TOK.tokenize("the invoice isn't overdue");
+            var result  = matcher.matchAllComplete(tokens, StructuralMatcher.LiteralMode.SURFACE, 10000, TABLE);
+
+            assertEquals(1, result.alignments().size(),
+                         "Should match: 'isn't' is a contraction of 'is not'");
+            var slots = result.alignments().get(0).slots();
+            assertEquals("invoice", joinSlot(slots.get("subject")));
+            assertEquals("overdue", joinSlot(slots.get("state")));
+        }
+
+        @Test
+        void multiWordEquivalenceMatchesInSurfaceMode() {
+            // "more than" matches template "greater than" via equivalence table
+            var matcher = StructuralMatcher.compile("the ${subject} is greater than ${value}", TOK);
+            var tokens  = TOK.tokenize("the total is more than 500");
+            var result  = matcher.matchAllComplete(tokens, StructuralMatcher.LiteralMode.SURFACE, 10000, TABLE);
+
+            assertEquals(1, result.alignments().size(),
+                         "Should match: 'more than' is equivalent to 'greater than'");
+            var slots = result.alignments().get(0).slots();
+            assertEquals("total", joinSlot(slots.get("subject")));
+            assertEquals("500", joinSlot(slots.get("value")));
+        }
+
+        @Test
+        void singleWordEquivalenceMatchesInSurfaceMode() {
+            // "over" matches template "greater than" via equivalence table (single word alt)
+            var matcher = StructuralMatcher.compile("the ${subject} is greater than ${value}", TOK);
+            var tokens  = TOK.tokenize("the total is over 500");
+            var result  = matcher.matchAllComplete(tokens, StructuralMatcher.LiteralMode.SURFACE, 10000, TABLE);
+
+            assertEquals(1, result.alignments().size(),
+                         "Should match: 'over' is equivalent to 'greater than'");
+        }
+
+        @Test
+        void existingTestsUnaffectedWithoutTable() {
+            // matchAllComplete without table still works (backward compat)
+            var matcher = StructuralMatcher.compile("the ${subject} is ${value}", TOK);
+            var tokens  = TOK.tokenize("the invoice is overdue");
+            var result  = matcher.matchAllComplete(tokens, StructuralMatcher.LiteralMode.SURFACE, 10000);
+
+            assertEquals(1, result.alignments().size());
+        }
+
+        @Test
+        void criticalWordsNotUsedInLemmaMode() {
+            // CriticalWordTable should NOT affect LEMMA mode
+            var matcher = StructuralMatcher.compile("the ${subject} must approve the ${object}", TOK);
+            var tokens  = TOK.tokenize("the manager must approves the request");
+            var result  = matcher.matchAllComplete(tokens, StructuralMatcher.LiteralMode.LEMMA, 10000, TABLE);
+
+            // In LEMMA mode, "approve" (lemma) vs "approves" (surface) — the lemma of "approves"
+            // from our test tokenizer is "approves" (lowercase of surface), not "approve".
+            // So this should NOT match in lemma mode with our simple tokenizer.
+            assertEquals(0, result.alignments().size(),
+                         "LEMMA mode should not use CriticalWordTable");
+        }
+    }
+
 
     private static String joinSlot(List<AnnotatedToken> tokens) {
         return tokens == null ? "" : String.join(" ", tokens.stream()

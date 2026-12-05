@@ -1,6 +1,7 @@
 package io.casehub.template.registry.nlp.svo;
 
 import io.casehub.template.registry.AnnotatedToken;
+import io.casehub.template.registry.CriticalWordTable;
 import io.casehub.template.registry.ElementKind;
 import io.casehub.template.registry.ElementTrace;
 import io.casehub.template.registry.NlpTokenizer;
@@ -60,6 +61,20 @@ public final class StructuralMatcher {
         return new AlignmentResult(List.copyOf(out), steps[0], capped[0]);
     }
 
+    public AlignmentResult matchAllComplete(List<AnnotatedToken> tokens, LiteralMode mode, long maxSteps,
+                                            CriticalWordTable criticalWords) {
+        Objects.requireNonNull(tokens, "tokens");
+        Objects.requireNonNull(mode, "mode");
+        int             n              = elements.size();
+        int[]           minTokensAfter = computeMinTokensAfter(n, criticalWords);
+        List<Alignment> out            = new ArrayList<>();
+        long[]          steps          = {0};
+        boolean[]       capped         = {false};
+        alignAll(tokens, mode, 0, 0, -1, new LinkedHashMap<>(), minTokensAfter, out, steps, capped, maxSteps, criticalWords);
+        return new AlignmentResult(List.copyOf(out), steps[0], capped[0]);
+    }
+
+
     private void alignAll(List<AnnotatedToken> tokens, LiteralMode mode, int ei, int ti, int takenGroup,
                           Map<String, List<AnnotatedToken>> slots, int[] requiredAfter, List<Alignment> out,
                           long[] steps, boolean[] capped, long maxSteps) {
@@ -96,6 +111,106 @@ public final class StructuralMatcher {
         }
         slots.remove(e.variableName);
     }
+
+    private static final int MAX_PHRASE_LEN = 4;
+
+
+    private int[] computeMinTokensAfter(int n, CriticalWordTable criticalWords) {
+        int[] result = new int[n + 1];
+        for (int i = n - 1; i >= 0; i--) {
+            if (elements.get(i).optional) {
+                result[i] = result[i + 1];
+            } else if (criticalWords != null
+                       && elements.get(i).kind == ElementKind.LITERAL
+                       && i + 1 < n
+                       && !elements.get(i + 1).optional
+                       && elements.get(i + 1).kind == ElementKind.LITERAL
+                       && optionalGroup[i] == optionalGroup[i + 1]) {
+                result[i] = result[i + 1];
+            } else {
+                result[i] = result[i + 1] + 1;
+            }
+        }
+        return result;
+    }
+
+    private void alignAll(List<AnnotatedToken> tokens, LiteralMode mode, int ei, int ti, int takenGroup,
+                          Map<String, List<AnnotatedToken>> slots, int[] requiredAfter, List<Alignment> out,
+                          long[] steps, boolean[] capped, long maxSteps, CriticalWordTable criticalWords) {
+        if (capped[0]) {return;}
+        if (++steps[0] > maxSteps) {
+            capped[0] = true;
+            return;
+        }
+        int n = elements.size();
+        if (ei == n) {
+            if (ti == tokens.size()) {out.add(new Alignment(Collections.unmodifiableMap(new LinkedHashMap<>(slots))));}
+            return;
+        }
+        if (tokens.size() - ti < requiredAfter[ei]) {return;}
+        Element e     = elements.get(ei);
+        int     group = optionalGroup[ei];
+        if (group >= 0 && group != takenGroup) {
+            int end = ei;
+            while (end < n && optionalGroup[end] == group) {end++;}
+            alignAll(tokens, mode, end, ti, -1, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+            alignAll(tokens, mode, ei, ti, group, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+            return;
+        }
+        if (ti >= tokens.size()) {return;}
+        if (e.kind == ElementKind.LITERAL) {
+            AnnotatedToken t = tokens.get(ti);
+            if (mode == LiteralMode.SURFACE && criticalWords != null) {
+                if (criticalWords.matches(e.surface, t.surface())) {
+                    alignAll(tokens, mode, ei + 1, ti + 1, takenGroup, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+                } else {
+                    tryPhraseMatch(tokens, mode, ei, ti, takenGroup, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+                }
+            } else {
+                boolean eq = t.lemma().equalsIgnoreCase(e.lemma) || t.surface().equalsIgnoreCase(e.surface);
+                if (eq) {
+                    alignAll(tokens, mode, ei + 1, ti + 1, takenGroup, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+                }
+            }
+            return;
+        }
+        int maxEnd = e.kind == ElementKind.VARIABLE ? ti + 1 : tokens.size();
+        for (int end = ti + 1; end <= maxEnd; end++) {
+            slots.put(e.variableName, List.copyOf(tokens.subList(ti, end)));
+            alignAll(tokens, mode, ei + 1, end, takenGroup, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+        }
+        slots.remove(e.variableName);
+    }
+
+    private void tryPhraseMatch(List<AnnotatedToken> tokens, LiteralMode mode, int ei, int ti, int takenGroup,
+                                Map<String, List<AnnotatedToken>> slots, int[] requiredAfter, List<Alignment> out,
+                                long[] steps, boolean[] capped, long maxSteps, CriticalWordTable criticalWords) {
+        int n            = elements.size();
+        int currentGroup = optionalGroup[ei];
+        int maxPatLen    = 1;
+        while (maxPatLen < MAX_PHRASE_LEN && ei + maxPatLen < n
+               && elements.get(ei + maxPatLen).kind == ElementKind.LITERAL
+               && optionalGroup[ei + maxPatLen] == currentGroup) {
+            maxPatLen++;
+        }
+
+        for (int patLen = 2; patLen <= maxPatLen; patLen++) {
+            StringBuilder patPhrase = new StringBuilder(elements.get(ei).surface);
+            for (int p = 1; p < patLen; p++) {patPhrase.append(' ').append(elements.get(ei + p).surface);}
+            String pat = patPhrase.toString();
+
+            int maxInputLen = Math.min(patLen + 1, tokens.size() - ti);
+            for (int inputLen = 1; inputLen <= maxInputLen; inputLen++) {
+                StringBuilder inputPhrase = new StringBuilder(tokens.get(ti).surface());
+                for (int j = 1; j < inputLen; j++) {inputPhrase.append(' ').append(tokens.get(ti + j).surface());}
+
+                if (criticalWords.matches(pat, inputPhrase.toString())) {
+                    alignAll(tokens, mode, ei + patLen, ti + inputLen, takenGroup, slots, requiredAfter, out, steps, capped, maxSteps, criticalWords);
+                }
+            }
+        }
+    }
+
 
     public static StructuralMatcher compile(String template, NlpTokenizer tokenizer) {
         Objects.requireNonNull(template, "template");

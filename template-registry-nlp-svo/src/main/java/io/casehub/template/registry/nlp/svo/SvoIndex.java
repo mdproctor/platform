@@ -1,5 +1,6 @@
 package io.casehub.template.registry.nlp.svo;
 
+import io.casehub.template.registry.CriticalWordTable;
 import io.casehub.template.registry.MatchingStrategy;
 import io.casehub.yaml.core.resolver.VariableConstraint;
 
@@ -7,12 +8,13 @@ import java.util.Map;
 import java.util.Set;
 
 record SvoIndex(
-    Map<String, SvoCompiledTemplate> compiledTemplates,
-    Map<String, Map<String, VariableConstraint>> templateVariables,
-    DiscriminationTrie trie,
-    Set<String> stopWords,
-    double affinityThreshold,
-    int trieActivationThreshold
+        Map<String, SvoCompiledTemplate> compiledTemplates,
+        Map<String, Map<String, VariableConstraint>> templateVariables,
+        DiscriminationTrie trie,
+        Set<String> stopWords,
+        double affinityThreshold,
+        int trieActivationThreshold,
+        CriticalWordTable criticalWordTable
 ) implements MatchingStrategy.Index {
 
     SvoIndex {

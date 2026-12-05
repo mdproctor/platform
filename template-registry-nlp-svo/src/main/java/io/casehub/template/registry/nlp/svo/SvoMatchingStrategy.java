@@ -3,6 +3,7 @@ package io.casehub.template.registry.nlp.svo;
 import io.casehub.template.registry.AnnotatedToken;
 import io.casehub.template.registry.CandidateOutcome;
 import io.casehub.template.registry.CandidateTrace;
+import io.casehub.template.registry.CriticalWordTable;
 import io.casehub.template.registry.MatchingStrategy;
 import io.casehub.template.registry.NlpTokenizer;
 import io.casehub.template.registry.TemplateDefinition;
@@ -41,10 +42,10 @@ public class SvoMatchingStrategy implements MatchingStrategy {
 
     @Override
     public Index buildIndex(TemplateNamespace namespace, NlpTokenizer tokenizer) {
-        String lang = namespace.language() != null ? namespace.language() : "en";
+        String      lang      = namespace.language() != null ? namespace.language() : "en";
         Set<String> stopWords = SvoStopWords.forLanguage(lang);
 
-        Map<String, SvoCompiledTemplate> compiled = new LinkedHashMap<>();
+        Map<String, SvoCompiledTemplate>                                           compiled  = new LinkedHashMap<>();
         Map<String, Map<String, io.casehub.yaml.core.resolver.VariableConstraint>> variables = new LinkedHashMap<>();
 
         for (TemplateDefinition def : namespace.templates().values()) {
@@ -53,23 +54,24 @@ public class SvoMatchingStrategy implements MatchingStrategy {
         }
 
         int totalPatterns = compiled.values().stream()
-                .mapToInt(c -> c.matchers().size()).sum();
+                                    .mapToInt(c -> c.matchers().size()).sum();
         DiscriminationTrie trie = null;
         if (totalPatterns >= trieActivationThreshold) {
             Map<String, NlpTemplateCompiler.CompiledNlpTemplate> legacyMap = new LinkedHashMap<>();
-            String prefix = namespace.name() + ":";
+            String                                               prefix    = namespace.name() + ":";
             for (var entry : compiled.entrySet()) {
                 legacyMap.put(prefix + entry.getKey(),
-                        new NlpTemplateCompiler.CompiledNlpTemplate(
-                                entry.getValue().matchers(),
-                                entry.getValue().keywordSets(),
-                                entry.getValue().structuralSummaries()));
+                              new NlpTemplateCompiler.CompiledNlpTemplate(
+                                      entry.getValue().matchers(),
+                                      entry.getValue().keywordSets(),
+                                      entry.getValue().structuralSummaries()));
             }
             trie = DiscriminationTrie.build(legacyMap, namespace.name());
         }
 
+        CriticalWordTable criticalWords = CriticalWordTable.loadDefault();
         return new SvoIndex(compiled, variables, trie, stopWords,
-                affinityThreshold, trieActivationThreshold);
+                            affinityThreshold, trieActivationThreshold, criticalWords);
     }
 
     private SvoCompiledTemplate compileTemplate(TemplateDefinition def,
@@ -137,21 +139,24 @@ public class SvoMatchingStrategy implements MatchingStrategy {
                 .map(r -> new MatchResult(r.fields(), r.score()));
     }
 
-    /** EXPERIMENT #1015 round 4 (additive). */
+    /**
+     * EXPERIMENT #1015 round 4 (additive).
+     */
     @Override
     public CompleteMatches matchAllComplete(Index index, List<AnnotatedToken> inputTokens,
                                             boolean surfaceLiterals, long maxStepsPerPattern) {
         SvoIndex svoIndex = (SvoIndex) index;
         StructuralMatcher.LiteralMode mode = surfaceLiterals
-                ? StructuralMatcher.LiteralMode.SURFACE : StructuralMatcher.LiteralMode.LEMMA;
-        List<CompleteMatch> out = new ArrayList<>();
-        long steps = 0;
-        boolean capped = false;
+                                             ? StructuralMatcher.LiteralMode.SURFACE : StructuralMatcher.LiteralMode.LEMMA;
+        List<CompleteMatch> out    = new ArrayList<>();
+        long                steps  = 0;
+        boolean             capped = false;
         for (String name : new java.util.TreeSet<>(svoIndex.compiledTemplates().keySet())) {
             SvoCompiledTemplate compiled = svoIndex.compiledTemplates().get(name);
             for (int i = 0; i < compiled.matchers().size(); i++) {
                 StructuralMatcher.AlignmentResult r =
-                        compiled.matchers().get(i).matchAllComplete(inputTokens, mode, maxStepsPerPattern);
+                        compiled.matchers().get(i).matchAllComplete(inputTokens, mode, maxStepsPerPattern,
+                                                                    svoIndex.criticalWordTable());
                 steps += r.steps();
                 capped |= r.capped();
                 for (StructuralMatcher.Alignment a : r.alignments()) {
