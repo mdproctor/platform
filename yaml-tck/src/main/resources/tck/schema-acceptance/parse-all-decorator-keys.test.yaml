@@ -17,10 +17,10 @@ tests:
         on-failure:
           - log: "failure"
 
-  - name: "forEach decorator"
+  - name: "for-each decorator"
     steps:
       - log: "${each.item}"
-        forEach:
+        for-each:
           as: item
           in: [a, b]
 
