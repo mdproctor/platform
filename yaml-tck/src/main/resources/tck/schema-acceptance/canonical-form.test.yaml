@@ -16,6 +16,9 @@ tests:
 
   - name: "combined-key match syntax"
     steps:
-      - "match ${val}":
-          "case-a":
-            - log: "matched"
+      - match: "${val}"
+        cases:
+          - when: "case-a"
+            log: "matched"
+          - default:
+              - log: "no match"

@@ -14,11 +14,12 @@ tests:
 
   - name: "match step"
     steps:
-      - "match ${val}":
-          "one":
-            - log: "matched one"
-          "two":
-            - log: "matched two"
+      - match: "${val}"
+        cases:
+          - when: "one"
+            log: "matched one"
+          - default:
+              - log: "default case"
 
   - name: "try-catch-finally step"
     steps:
@@ -32,10 +33,8 @@ tests:
   - name: "select step"
     steps:
       - select:
-          "when true":
-            - log: "first match"
-          "when false":
-            - log: "never reached"
+          - wait: my-signal
+            log: "received signal"
 
   - name: "parallel step"
     steps:
