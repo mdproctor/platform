@@ -1,5 +1,6 @@
 package io.casehub.template.registry.nlp.svo;
 
+import io.casehub.platform.api.nlp.TextNormaliser;
 import io.casehub.template.registry.NlpTokenizer;
 import io.casehub.template.registry.TemplateDefinition;
 import io.casehub.template.registry.TemplateSchema;
@@ -13,28 +14,29 @@ public final class NlpTemplateCompiler {
     private NlpTemplateCompiler() {}
 
     public static CompiledNlpTemplate compile(TemplateDefinition definition,
-                                               NlpTokenizer tokenizer,
-                                               Set<String> stopWords) {
-        List<StructuralMatcher> matchers = new ArrayList<>();
-        List<Set<String>> keywordSets = new ArrayList<>();
-        List<TemplateSchema.StructuralSummary> summaries = new ArrayList<>();
+                                              NlpTokenizer tokenizer,
+                                              TextNormaliser textNormaliser,
+                                              Set<String> stopWords) {
+        List<StructuralMatcher>                matchers    = new ArrayList<>();
+        List<Set<String>>                      keywordSets = new ArrayList<>();
+        List<TemplateSchema.StructuralSummary> summaries   = new ArrayList<>();
 
         for (String pattern : definition.patterns()) {
             StructuralMatcher matcher = StructuralMatcher.compile(pattern, tokenizer);
             matchers.add(matcher);
-            keywordSets.add(LemmatisedKeywordFilter.extract(pattern, tokenizer, stopWords));
+            keywordSets.add(LemmatisedKeywordFilter.extract(pattern, textNormaliser, stopWords));
 
             List<TemplateSchema.ElementSummary> elementSummaries = new ArrayList<>();
             for (StructuralMatcher.Element elem : matcher.elements()) {
                 elementSummaries.add(new TemplateSchema.ElementSummary(
-                    elem.kind().name(),
-                    elem.surface(),
-                    elem.lemma(),
-                    elem.pos(),
-                    elem.variableName()));
+                        elem.kind().name(),
+                        elem.surface(),
+                        elem.lemma(),
+                        elem.pos(),
+                        elem.variableName()));
             }
             summaries.add(new TemplateSchema.StructuralSummary(
-                pattern, elementSummaries));
+                    pattern, elementSummaries));
         }
 
         return new CompiledNlpTemplate(matchers, keywordSets, summaries);

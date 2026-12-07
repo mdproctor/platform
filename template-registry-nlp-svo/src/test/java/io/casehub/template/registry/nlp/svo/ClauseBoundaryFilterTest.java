@@ -24,7 +24,7 @@ class ClauseBoundaryFilterTest {
     @BeforeAll
     static void setup() {
         tokenizer = new OpenNlpTokenizer();
-        strategy = new SvoMatchingStrategy();
+        strategy = new SvoMatchingStrategy(new LemmaTextNormaliser(tokenizer));
         Map<String, TemplateDefinition> templates = new LinkedHashMap<>();
         templates.put("vote", TemplateDefinition.builder("vote")
                 .pattern("I ${decision} this ${subject}[ because ${rationale}]")

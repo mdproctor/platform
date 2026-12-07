@@ -58,6 +58,8 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
     private final double                                                     embeddingSimilarityThreshold;
     private final ConcurrentMap<String, NlpTemplateCompiler.CompiledNlpTemplate> nlpCompiled = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, NlpTokenizer>                        namespaceTokenizers = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, io.casehub.platform.api.nlp.TextNormaliser> namespaceNormalisers = new ConcurrentHashMap<>();
+
     private final ConcurrentMap<String, float[]>                             templateEmbeddings = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, ConcurrentMap<String, Set<String>>>  synonyms           = new ConcurrentHashMap<>();
     private final VariationStore                                             variationStore;
@@ -173,13 +175,15 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
     }
 
     private void compileAndStore(TemplateNamespace namespace) {
-        String lang = namespace.language() != null ? namespace.language() : "en";
+        String       lang      = namespace.language() != null ? namespace.language() : "en";
         NlpTokenizer tokenizer = tokenizerFactory.create(lang);
         namespaceTokenizers.put(namespace.name(), tokenizer);
+        io.casehub.platform.api.nlp.TextNormaliser normaliser = new io.casehub.template.registry.nlp.svo.LemmaTextNormaliser(tokenizer);
+        namespaceNormalisers.put(namespace.name(), normaliser);
         Set<String> stopWords = SvoStopWords.forLanguage(lang);
         for (TemplateDefinition def : namespace.templates().values()) {
             String key = namespace.name() + ":" + def.name();
-            nlpCompiled.put(key, NlpTemplateCompiler.compile(def, tokenizer, stopWords));
+            nlpCompiled.put(key, NlpTemplateCompiler.compile(def, tokenizer, normaliser, stopWords));
         }
     }
 
@@ -208,13 +212,14 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
 
         NlpTokenizer                       tokenizer         = tokenizerFor(namespaceName);
         List<AnnotatedToken>               inputTokens       = tokenizer.tokenize(input);
+        io.casehub.platform.api.nlp.TextNormaliser normaliser = namespaceNormalisers.getOrDefault(namespaceName, new io.casehub.template.registry.nlp.svo.LemmaTextNormaliser(tokenizer));
+        io.casehub.platform.api.nlp.NormalisedText normalised = normaliser.normalise(input);
         TemplateMatch.Matched              bestMatch         = null;
         String                             nearMissTemplate  = null;
         String                             nearMissPattern   = null;
         double                             nearMissScore     = 0.0;
         float[]                            inputEmbedding    = null;
         ConcurrentMap<String, Set<String>> namespaceSynonyms = synonyms.get(namespaceName);
-        Set<String>                        stopWords         = stopWordsFor(ns);
 
         for (var templateEntry : ns.templates().entrySet()) {
             TemplateDefinition                      def      = templateEntry.getValue();
@@ -225,8 +230,8 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
             for (int i = 0; i < compiled.matchers().size(); i++) {
                 Set<String> keywords = compiled.keywordSets().get(i);
                 double affinity = namespaceSynonyms != null
-                                  ? LemmatisedKeywordFilter.affinity(keywords, inputTokens, namespaceSynonyms)
-                                  : LemmatisedKeywordFilter.affinity(keywords, inputTokens, stopWords);
+                                  ? LemmatisedKeywordFilter.affinity(keywords, normalised, namespaceSynonyms)
+                                  : LemmatisedKeywordFilter.affinity(keywords, normalised);
 
                 if (affinity < affinityThreshold && !keywords.isEmpty()) {
                     if (embeddingModel != null) {
@@ -387,9 +392,10 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
 
         NlpTokenizer                       tokenizer         = tokenizerFor(namespaceName);
         List<AnnotatedToken>               inputTokens       = tokenizer.tokenize(input);
+        io.casehub.platform.api.nlp.TextNormaliser traceNormaliser = namespaceNormalisers.getOrDefault(namespaceName, new io.casehub.template.registry.nlp.svo.LemmaTextNormaliser(tokenizer));
+        io.casehub.platform.api.nlp.NormalisedText traceNormalised = traceNormaliser.normalise(input);
         float[]                            inputEmbedding    = null;
         ConcurrentMap<String, Set<String>> namespaceSynonyms = synonyms.get(namespaceName);
-        Set<String>                        stopWords         = stopWordsFor(ns);
 
         for (var templateEntry : ns.templates().entrySet()) {
             TemplateDefinition                      def      = templateEntry.getValue();
@@ -400,8 +406,8 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
             for (int i = 0; i < compiled.matchers().size(); i++) {
                 Set<String> keywords = compiled.keywordSets().get(i);
                 double affinity = namespaceSynonyms != null
-                                  ? LemmatisedKeywordFilter.affinity(keywords, inputTokens, namespaceSynonyms)
-                                  : LemmatisedKeywordFilter.affinity(keywords, inputTokens, stopWords);
+                                  ? LemmatisedKeywordFilter.affinity(keywords, traceNormalised, namespaceSynonyms)
+                                  : LemmatisedKeywordFilter.affinity(keywords, traceNormalised);
 
                 if (affinity < affinityThreshold && !keywords.isEmpty()) {
                     try {

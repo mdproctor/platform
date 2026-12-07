@@ -1,5 +1,6 @@
 package io.casehub.template.registry.nlp.svo;
 
+import io.casehub.platform.api.nlp.TextNormaliser;
 import io.casehub.template.registry.AnnotatedToken;
 import io.casehub.template.registry.CandidateOutcome;
 import io.casehub.template.registry.CandidateTrace;
@@ -25,14 +26,27 @@ public class SvoMatchingStrategy implements MatchingStrategy {
 
     private final double affinityThreshold;
     private final int trieActivationThreshold;
+    private final TextNormaliser textNormaliser;
+
 
     public SvoMatchingStrategy() {
-        this(DEFAULT_AFFINITY_THRESHOLD, DEFAULT_TRIE_THRESHOLD);
+        this(new io.casehub.platform.api.nlp.CaseFoldingTextNormaliser());
+    }
+
+    @jakarta.inject.Inject
+    public SvoMatchingStrategy(TextNormaliser textNormaliser) {
+        this(DEFAULT_AFFINITY_THRESHOLD, DEFAULT_TRIE_THRESHOLD, textNormaliser);
     }
 
     public SvoMatchingStrategy(double affinityThreshold, int trieActivationThreshold) {
-        this.affinityThreshold = affinityThreshold;
+        this(affinityThreshold, trieActivationThreshold, new io.casehub.platform.api.nlp.CaseFoldingTextNormaliser());
+    }
+
+
+    public SvoMatchingStrategy(double affinityThreshold, int trieActivationThreshold, TextNormaliser textNormaliser) {
+        this.affinityThreshold       = affinityThreshold;
         this.trieActivationThreshold = trieActivationThreshold;
+        this.textNormaliser          = java.util.Objects.requireNonNull(textNormaliser, "textNormaliser");
     }
 
     @Override
@@ -71,20 +85,20 @@ public class SvoMatchingStrategy implements MatchingStrategy {
 
         CriticalWordTable criticalWords = CriticalWordTable.loadDefault();
         return new SvoIndex(compiled, variables, trie, stopWords,
-                            affinityThreshold, trieActivationThreshold, criticalWords);
+                            affinityThreshold, trieActivationThreshold, criticalWords, textNormaliser);
     }
 
     private SvoCompiledTemplate compileTemplate(TemplateDefinition def,
-                                                 NlpTokenizer tokenizer,
-                                                 Set<String> stopWords) {
-        List<StructuralMatcher> matchers = new ArrayList<>();
-        List<Set<String>> keywordSets = new ArrayList<>();
-        List<TemplateSchema.StructuralSummary> summaries = new ArrayList<>();
+                                                NlpTokenizer tokenizer,
+                                                Set<String> stopWords) {
+        List<StructuralMatcher>                matchers    = new ArrayList<>();
+        List<Set<String>>                      keywordSets = new ArrayList<>();
+        List<TemplateSchema.StructuralSummary> summaries   = new ArrayList<>();
 
         for (String pattern : def.patterns()) {
             StructuralMatcher matcher = StructuralMatcher.compile(pattern, tokenizer);
             matchers.add(matcher);
-            keywordSets.add(LemmatisedKeywordFilter.extract(pattern, tokenizer, stopWords));
+            keywordSets.add(LemmatisedKeywordFilter.extract(pattern, textNormaliser, stopWords));
 
             List<TemplateSchema.ElementSummary> elementSummaries = new ArrayList<>();
             for (StructuralMatcher.Element elem : matcher.elements()) {
@@ -100,21 +114,25 @@ public class SvoMatchingStrategy implements MatchingStrategy {
 
     @Override
     public List<PatternRef> selectCandidates(Index index,
-                                              List<AnnotatedToken> inputTokens) {
+                                             List<AnnotatedToken> inputTokens) {
         SvoIndex svoIndex = (SvoIndex) index;
         if (svoIndex.trie() != null) {
             return svoIndex.trie().walk(inputTokens).stream()
-                    .map(ref -> new PatternRef(ref.templateName(), ref.patternIndex()))
-                    .toList();
+                           .map(ref -> new PatternRef(ref.templateName(), ref.patternIndex()))
+                           .toList();
         }
+
+        String inputText = inputTokens.stream()
+                                      .map(AnnotatedToken::surface)
+                                      .collect(java.util.stream.Collectors.joining(" "));
+        io.casehub.platform.api.nlp.NormalisedText normalised = svoIndex.textNormaliser().normalise(inputText);
 
         List<PatternRef> candidates = new ArrayList<>();
         for (var entry : svoIndex.compiledTemplates().entrySet()) {
             SvoCompiledTemplate compiled = entry.getValue();
             for (int i = 0; i < compiled.matchers().size(); i++) {
                 Set<String> keywords = compiled.keywordSets().get(i);
-                double affinity = LemmatisedKeywordFilter.affinity(
-                        keywords, inputTokens, svoIndex.stopWords());
+                double      affinity = LemmatisedKeywordFilter.affinity(keywords, normalised);
                 if (affinity >= svoIndex.affinityThreshold() || keywords.isEmpty()) {
                     candidates.add(new PatternRef(entry.getKey(), i));
                 }
@@ -187,43 +205,47 @@ public class SvoMatchingStrategy implements MatchingStrategy {
 
     @Override
     public List<CandidateTrace> traceAll(Index index, String namespaceName,
-                                          List<AnnotatedToken> inputTokens,
-                                          double scoreThreshold) {
-        SvoIndex svoIndex = (SvoIndex) index;
-        List<CandidateTrace> traces = new ArrayList<>();
+                                         List<AnnotatedToken> inputTokens,
+                                         double scoreThreshold) {
+        SvoIndex             svoIndex = (SvoIndex) index;
+        List<CandidateTrace> traces   = new ArrayList<>();
+
+        String inputText = inputTokens.stream()
+                                      .map(AnnotatedToken::surface)
+                                      .collect(java.util.stream.Collectors.joining(" "));
+        io.casehub.platform.api.nlp.NormalisedText normalised = svoIndex.textNormaliser().normalise(inputText);
 
         for (var entry : svoIndex.compiledTemplates().entrySet()) {
             SvoCompiledTemplate compiled = entry.getValue();
             for (int i = 0; i < compiled.matchers().size(); i++) {
                 Set<String> keywords = compiled.keywordSets().get(i);
-                double affinity = LemmatisedKeywordFilter.affinity(
-                        keywords, inputTokens, svoIndex.stopWords());
+                double      affinity = LemmatisedKeywordFilter.affinity(keywords, normalised);
 
                 if (affinity < svoIndex.affinityThreshold() && !keywords.isEmpty()) {
                     traces.add(new CandidateTrace(namespaceName, entry.getKey(), i,
-                            affinity, -1.0, CandidateOutcome.KEYWORD_FILTERED,
-                            List.of(), 0.0));
+                                                  affinity, -1.0, CandidateOutcome.KEYWORD_FILTERED,
+                                                  List.of(), 0.0));
                     continue;
                 }
 
                 StructuralMatcher matcher = compiled.matchers().get(i);
                 var constraints = svoIndex.templateVariables()
-                        .getOrDefault(entry.getKey(), Map.of());
+                                          .getOrDefault(entry.getKey(), Map.of());
                 var traceResult = matcher.matchWithTrace(inputTokens, constraints);
 
                 if (traceResult.result().isPresent()
-                        && traceResult.result().get().score() > scoreThreshold) {
+                    && traceResult.result().get().score() > scoreThreshold) {
                     traces.add(new CandidateTrace(namespaceName, entry.getKey(), i,
-                            affinity, -1.0, CandidateOutcome.MATCHED,
-                            traceResult.elements(), traceResult.result().get().score()));
+                                                  affinity, -1.0, CandidateOutcome.MATCHED,
+                                                  traceResult.elements(), traceResult.result().get().score()));
                 } else if (traceResult.result().isPresent()) {
                     traces.add(new CandidateTrace(namespaceName, entry.getKey(), i,
-                            affinity, -1.0, CandidateOutcome.BELOW_THRESHOLD,
-                            traceResult.elements(), traceResult.result().get().score()));
+                                                  affinity, -1.0, CandidateOutcome.BELOW_THRESHOLD,
+                                                  traceResult.elements(), traceResult.result().get().score()));
                 } else {
                     traces.add(new CandidateTrace(namespaceName, entry.getKey(), i,
-                            affinity, -1.0, CandidateOutcome.STRUCTURAL_FAILED,
-                            traceResult.elements(), 0.0));
+                                                  affinity, -1.0, CandidateOutcome.STRUCTURAL_FAILED,
+                                                  traceResult.elements(), 0.0));
                 }
             }
         }

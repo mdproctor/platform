@@ -19,8 +19,8 @@ class SvoMatchingStrategyTest {
 
     @BeforeEach
     void setUp() {
-        strategy = new SvoMatchingStrategy();
         tokenizer = new OpenNlpTokenizer();
+        strategy  = new SvoMatchingStrategy(new LemmaTextNormaliser(tokenizer));
     }
 
     @Test

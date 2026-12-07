@@ -13,6 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DiscriminationTrieTest {
 
     private final OpenNlpTokenizer tokenizer = new OpenNlpTokenizer();
+    private final LemmaTextNormaliser normaliser = new LemmaTextNormaliser(tokenizer);
+
     private static final Set<String> EN_STOP_WORDS = SvoStopWords.forLanguage("en");
 
     @Test
@@ -124,7 +126,7 @@ class DiscriminationTrieTest {
         Map<String, NlpTemplateCompiler.CompiledNlpTemplate> compiled = new LinkedHashMap<>();
         for (var entry : templates.entrySet()) {
             compiled.put("ns:" + entry.getKey(),
-                    NlpTemplateCompiler.compile(entry.getValue(), tokenizer, EN_STOP_WORDS));
+                    NlpTemplateCompiler.compile(entry.getValue(), tokenizer, normaliser, EN_STOP_WORDS));
         }
         return DiscriminationTrie.build(compiled, "ns");
     }
