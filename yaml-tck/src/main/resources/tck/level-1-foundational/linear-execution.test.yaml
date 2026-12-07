@@ -1,0 +1,21 @@
+name: "L1 — linear execution order"
+tests:
+  - name: "steps execute in declaration order"
+    steps:
+      - log: "first"
+        capture: a
+      - log: "second"
+        capture: b
+      - assertThat: "${a}"
+        equals: "first"
+      - assertThat: "${b}"
+        equals: "second"
+
+  - name: "later steps see earlier captures"
+    steps:
+      - log: "initial"
+        capture: val
+      - log: "got ${val}"
+        capture: combined
+      - assertThat: "${combined}"
+        equals: "got initial"

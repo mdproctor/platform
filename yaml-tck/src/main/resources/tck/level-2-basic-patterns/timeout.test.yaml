@@ -1,0 +1,9 @@
+name: "L2 — timeout decorator"
+tests:
+  - name: "timeout allows fast step to complete"
+    steps:
+      - log: "fast"
+        timeout: 5000
+        capture: output
+      - assertThat: "${output}"
+        equals: "fast"
