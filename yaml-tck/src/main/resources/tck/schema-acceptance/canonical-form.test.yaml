@@ -1,0 +1,21 @@
+name: "Schema — canonical form enforcement"
+tests:
+  - name: "bare-list format accepted"
+    steps:
+      - log: "bare list works"
+
+  - name: "combined-key block syntax"
+    steps:
+      - "block myBlock":
+          - log: "named block"
+
+  - name: "combined-key if syntax"
+    steps:
+      - "if true":
+          - log: "condition met"
+
+  - name: "combined-key match syntax"
+    steps:
+      - "match ${val}":
+          "case-a":
+            - log: "matched"

@@ -1,0 +1,148 @@
+name: "Schema — all decorator keys accepted"
+tests:
+  - name: "if decorator"
+    steps:
+      - log: "test"
+        if: "true"
+
+  - name: "on-success decorator"
+    steps:
+      - log: "test"
+        on-success:
+          - log: "success"
+
+  - name: "on-failure decorator"
+    steps:
+      - log: "test"
+        on-failure:
+          - log: "failure"
+
+  - name: "forEach decorator"
+    steps:
+      - log: "${each.item}"
+        forEach:
+          as: item
+          in: [a, b]
+
+  - name: "loop decorator"
+    steps:
+      - log: "loop"
+        loop:
+          count: 2
+
+  - name: "retry decorator"
+    steps:
+      - log: "retry"
+        retry:
+          maxAttempts: 2
+
+  - name: "timeout decorator"
+    steps:
+      - log: "timeout"
+        timeout: 5000
+
+  - name: "delay decorator"
+    steps:
+      - log: "delay"
+        delay: 100
+
+  - name: "on-error decorator"
+    steps:
+      - log: "on-error"
+        on-error: continue
+
+  - name: "trigger decorator"
+    steps:
+      - log: "trigger"
+        trigger: my-trigger
+
+  - name: "transform decorator"
+    steps:
+      - log: "transform"
+        transform: "${result}"
+
+  - name: "signal decorator"
+    steps:
+      - log: "signal"
+        signal: my-signal
+
+  - name: "publish decorator"
+    steps:
+      - log: "publish"
+        publish: my-topic
+
+  - name: "transition decorator"
+    steps:
+      - log: "transition"
+        transition: next-state
+
+  - name: "semaphore decorator"
+    steps:
+      - log: "semaphore"
+        semaphore: my-sem
+
+  - name: "barrier decorator"
+    steps:
+      - log: "barrier"
+        barrier: my-barrier
+
+  - name: "quorum decorator"
+    steps:
+      - log: "quorum"
+        quorum: my-quorum
+
+  - name: "when decorator"
+    steps:
+      - log: "when"
+        when: "true"
+
+  - name: "mutex decorator"
+    steps:
+      - log: "mutex"
+        mutex: my-mutex
+
+  - name: "wait decorator"
+    steps:
+      - log: "wait"
+        wait: my-signal
+
+  - name: "from decorator"
+    steps:
+      - log: "from"
+        from: source
+
+  - name: "cancel decorator"
+    steps:
+      - log: "cancel"
+        cancel: my-task
+
+  - name: "background decorator"
+    steps:
+      - log: "background"
+        background: true
+
+  - name: "capture decorator"
+    steps:
+      - log: "capture"
+        capture: myVar
+
+  - name: "at decorator"
+    steps:
+      - log: "at"
+        at: "2026-01-01"
+
+  - name: "on-complete decorator"
+    steps:
+      - log: "on-complete"
+        on-complete:
+          - log: "done"
+
+  - name: "resource decorator"
+    steps:
+      - log: "resource"
+        resource: my-resource
+
+  - name: "priority decorator"
+    steps:
+      - log: "priority"
+        priority: 10

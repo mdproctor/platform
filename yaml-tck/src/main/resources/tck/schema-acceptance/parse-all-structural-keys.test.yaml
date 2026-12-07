@@ -1,0 +1,50 @@
+name: "Schema — all structural keys accepted"
+tests:
+  - name: "block step"
+    steps:
+      - "block validation":
+          - log: "in block"
+
+  - name: "if-else step"
+    steps:
+      - "if true":
+          - log: "true branch"
+        else:
+          - log: "false branch"
+
+  - name: "match step"
+    steps:
+      - "match ${val}":
+          "one":
+            - log: "matched one"
+          "two":
+            - log: "matched two"
+
+  - name: "try-catch-finally step"
+    steps:
+      - try:
+          - log: "trying"
+        catch:
+          - log: "caught ${error.message}"
+        finally:
+          - log: "cleanup"
+
+  - name: "select step"
+    steps:
+      - select:
+          "when true":
+            - log: "first match"
+          "when false":
+            - log: "never reached"
+
+  - name: "parallel step"
+    steps:
+      - parallel:
+          - log: "branch a"
+          - log: "branch b"
+
+  - name: "race step"
+    steps:
+      - race:
+          - log: "racer a"
+          - log: "racer b"
