@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.casehub</groupId>
+        <artifactId>casehub-platform-parent</artifactId>
+        <version>0.4-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>casehub-platform-yaml-tck</artifactId>
+    <name>CaseHub Platform YAML TCK</name>
+    <description>Technology Compatibility Kit fixtures for playbook language conformance testing.
+        Contains .test.yaml files only — no code. Consumed by all playbook executors.</description>
+    <packaging>jar</packaging>
+</project>

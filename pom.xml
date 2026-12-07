@@ -219,6 +219,7 @@
         <module>yaml-statemachine-generator</module>
         <module>yaml-step-runtime</module>
         <module>yaml-step-testing</module>
+        <module>yaml-tck</module>
         <module>yaml-test-core</module>
         <module>yaml-test</module>
         <module>playbooks</module>
