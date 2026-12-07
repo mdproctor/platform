@@ -5,5 +5,5 @@ tests:
       - log: "fast"
         timeout: 5000
         capture: output
-      - assertThat: "${output}"
+      - assertThat: "${output.message}"
         equals: "fast"

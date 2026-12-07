@@ -6,16 +6,16 @@ tests:
         capture: a
       - log: "second"
         capture: b
-      - assertThat: "${a}"
+      - assertThat: "${a.message}"
         equals: "first"
-      - assertThat: "${b}"
+      - assertThat: "${b.message}"
         equals: "second"
 
   - name: "later steps see earlier captures"
     steps:
       - log: "initial"
         capture: val
-      - log: "got ${val}"
+      - log: "got ${val.message}"
         capture: combined
-      - assertThat: "${combined}"
+      - assertThat: "${combined.message}"
         equals: "got initial"

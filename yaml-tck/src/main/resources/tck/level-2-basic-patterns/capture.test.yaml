@@ -4,7 +4,7 @@ tests:
     steps:
       - log: "captured value"
         capture: myVar
-      - assertThat: "${myVar}"
+      - assertThat: "${myVar.message}"
         equals: "captured value"
 
   - name: "capture overwrites previous value"
@@ -13,5 +13,5 @@ tests:
         capture: v
       - log: "second"
         capture: v
-      - assertThat: "${v}"
+      - assertThat: "${v.message}"
         equals: "second"

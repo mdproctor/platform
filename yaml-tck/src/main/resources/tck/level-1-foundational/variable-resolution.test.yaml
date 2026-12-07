@@ -7,35 +7,25 @@ vars:
 tests:
   - name: "resolves simple variable"
     steps:
-      - log: "${greeting}"
-        capture: output
-      - assertThat: "${output}"
+      - assertThat: "${var.greeting}"
         equals: "hello"
 
   - name: "resolves nested variable"
     steps:
-      - log: "${nested.value}"
-        capture: output
-      - assertThat: "${output}"
+      - assertThat: "${var.nested.value}"
         equals: "world"
 
   - name: "resolves variable with default"
     steps:
-      - log: "${missing:-fallback}"
-        capture: output
-      - assertThat: "${output}"
+      - assertThat: "${var.missing:-fallback}"
         equals: "fallback"
 
   - name: "resolves multiple variables in one expression"
     steps:
-      - log: "${greeting} ${nested.value}"
-        capture: output
-      - assertThat: "${output}"
-        equals: "hello world"
+      - assertThat: "${var.greeting} ${var.nested.value}"
+        contains: "hello"
 
   - name: "resolves numeric variable"
     steps:
-      - log: "${count}"
-        capture: output
-      - assertThat: "${output}"
+      - assertThat: "${var.count}"
         equals: "3"

@@ -4,7 +4,7 @@ tests:
     steps:
       - log: "no retry needed"
         retry:
-          maxAttempts: 3
+          max: 3
         capture: output
-      - assertThat: "${output}"
+      - assertThat: "${output.message}"
         equals: "no retry needed"
