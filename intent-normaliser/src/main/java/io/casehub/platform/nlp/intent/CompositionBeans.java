@@ -1,0 +1,73 @@
+package io.casehub.platform.nlp.intent;
+
+import io.casehub.platform.agent.AgentProvider;
+import io.casehub.platform.api.identity.CurrentPrincipal;
+import io.casehub.platform.api.nlp.IntentRegistry;
+import io.casehub.template.registry.UnifiedTemplateRegistry;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
+import jakarta.enterprise.inject.Produces;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+@ApplicationScoped
+public class CompositionBeans {
+
+    @Produces
+    @ApplicationScoped
+    CompositionValidator compositionValidator(
+            IntentRegistry intentRegistry,
+            UnifiedTemplateRegistry templateRegistry,
+            @ConfigProperty(name = "casehub.intent.composition.coherence-min",
+                            defaultValue = "0.7") double minCoherence,
+            Instance<AgentProvider> agentProviderInstance) {
+        return createValidator(intentRegistry, templateRegistry, minCoherence,
+            resolveLlmInvoker(agentProviderInstance));
+    }
+
+    @Produces
+    @ApplicationScoped
+    CompositionEvaluator compositionEvaluator(Instance<AgentProvider> agentProviderInstance) {
+        CompositionEvaluator.LlmInvoker llmInvoker = resolveLlmInvoker(agentProviderInstance);
+        return new CompositionEvaluator(llmInvoker != null ? llmInvoker : (s, u, t) -> null);
+    }
+
+    @Produces
+    @ApplicationScoped
+    MechanicalScorer mechanicalScorer(CompositionGraphStore graphStore) {
+        return new MechanicalScorer(graphStore);
+    }
+
+    @Produces
+    @ApplicationScoped
+    EvaluationTrigger evaluationTrigger(
+            CompositionGraphStore graphStore,
+            @ConfigProperty(name = "casehub.intent.composition.evaluation-threshold",
+                            defaultValue = "0.5") double threshold,
+            @ConfigProperty(name = "casehub.intent.composition.max-evaluation-attempts",
+                            defaultValue = "3") int maxAttempts) {
+        return new EvaluationTrigger(graphStore, threshold, maxAttempts);
+    }
+
+    @Produces
+    @ApplicationScoped
+    CompositionObserver compositionObserver(
+            CompositionGraphStore graphStore,
+            CurrentPrincipal currentPrincipal) {
+        return new CompositionObserver(graphStore, currentPrincipal::tenancyId);
+    }
+
+    static CompositionValidator createValidator(IntentRegistry intentRegistry,
+                                                 UnifiedTemplateRegistry templateRegistry,
+                                                 double minCoherence,
+                                                 CompositionEvaluator.LlmInvoker llmInvoker) {
+        return new CompositionValidator(intentRegistry, templateRegistry, minCoherence, llmInvoker);
+    }
+
+    private static CompositionEvaluator.LlmInvoker resolveLlmInvoker(
+            Instance<AgentProvider> agentProviderInstance) {
+        if (agentProviderInstance.isUnsatisfied()) return null;
+        AgentProvider provider = agentProviderInstance.get();
+        return (systemPrompt, userPrompt, timeout) ->
+            provider.invokeBlocking(systemPrompt, userPrompt, timeout).text();
+    }
+}

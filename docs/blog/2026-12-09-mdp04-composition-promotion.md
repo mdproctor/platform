@@ -14,7 +14,7 @@ publish: false
 
 The IntentNormaliser resolves text to atomic intents — one input, one intent. But users don't think in atoms. They say "check my balance and then transfer fifty pounds." Two intents, one utterance. The normaliser handles each piece when the caller splits it, but until now there was no mechanism to notice that the *combination* keeps recurring, and that it might be worth treating as a first-class intent of its own.
 
-That's what Phase 3 of the normalisation engine adds: a composition promotion pipeline. We designed and built the foundation in a single session — from spec through reviewed implementation.
+That's what Phase 3 of the normalisation engine adds: a composition promotion pipeline. We designed it, built the observation and scoring foundation, then extended the validator with LLM-assisted safety checks and designed the promotion orchestrator.
 
 ## The Design Problem
 
@@ -38,7 +38,7 @@ The key insight came from the user: *why gate on frequency at all?* Create the c
 
 ## What's Built
 
-Seven commits across `platform-api` and `intent-normaliser`:
+The observation and scoring foundation spans `platform-api` and `intent-normaliser`:
 
 - **SPI layer** (`IntentSessionReporter`, `ResolvedStep`, `CompositionMode`) — callers report ordered intent sessions. The normaliser stays stateless. `NoOpIntentSessionReporter` @DefaultBean discards sessions when the composition module isn't present.
 
@@ -46,14 +46,24 @@ Seven commits across `platform-api` and `intent-normaliser`:
 
 - **Scoring + evaluation** — `MechanicalScorer` for the incremental path, `CompositionEvaluator` with a functional `LlmInvoker` interface for the on-demand LLM path. `EvaluationTrigger` manages the threshold-based state transition.
 
-- **Validation** — `CompositionValidator` checks namespace scope, coherence gate (hard minimum 0.7), authority (all components registered), and collision detection via the existing `CollisionDetector`.
+- **Validation** — `CompositionValidator` runs five checks before any candidate can be promoted: component registration (namespace scope + mechanical authority), coherence gate (hard minimum 0.7), collision detection via `CollisionDetector`, and two LLM-assisted checks — parameter safety (do the component parameters conflict or need dependency wiring?) and boundedness (does the composition create unbounded side effects like "transfer all then close account"?). When no LLM is available, the LLM checks fail explicitly rather than being skipped.
 
 - **Variation generation** — `VariationGenerator` produces combinatorial phrasings using mode-aware connectors: "then/after/followed by" for sequential, "and/plus/as well as" for unordered.
 
 - **Lifecycle** — `DecayScheduler` applies exponential decay and enforces per-namespace cardinality limits. `CompositionStartupRecovery` re-registers promoted intents on restart. `PromotedIntentSourceRegistry` closes the feedback loop back to candidate confirmation rates.
 
-## What's Left
+- **CDI wiring** — `CompositionBeans` produces all pipeline POJOs as CDI beans. `LlmInvoker` is resolved from optional `AgentProvider` — null when no LLM backend is on the classpath.
 
-The building blocks are in place but not yet composed into an end-to-end promotion pipeline. CDI wiring, the approval gate, cascade collapse, and the LLM-assisted validation checks (parameter safety, boundedness) are follow-up work in #1086. Startup recovery needs `registerPromotedTemplate` on `AdaptiveTemplateRegistry` (#1093) — a cross-module change into `template-registry-llm`.
+## The Promotion Orchestrator
 
-The composition model supports two modes — `SEQUENTIAL` and `UNORDERED` — but conditional dependencies ("transfer if balance sufficient") are deferred to #1092. The annotation-based extension path is designed but not needed yet.
+With the building blocks in place, the remaining piece is the orchestrator — `PromotionPipeline` — that sequences the final steps from PROMOTABLE candidate to first-class AtomicIntent.
+
+The pipeline does six things in order: loads the candidate's LLM evaluation (suggested name, boundary), generates variations via both LLM and combinatorial paths, validates via `CompositionValidator`, checks idempotency (another tenant may have already promoted the same compound), registers in `IntentRegistry` and `VariationCorpus`, then runs cascade collapse.
+
+Cascade collapse is the graph maintenance step that makes the whole system self-consistent. When "check-balance + transfer" is promoted to "check-and-transfer", any parent compound containing that sub-sequence — say "check-balance + transfer + notify" — needs updating. The collapser finds these parents via the reverse index, replaces the promoted sub-sequence with the new atomic reference, and archives the original. The collapsed parent "check-and-transfer + notify" becomes a new candidate with inherited observation history. Depth-limited to 3 to prevent unbounded recursion.
+
+![Cascade Collapse](images/2026-12-10-cascade-collapse.svg)
+
+The approval gate defaults to human review — promotion is a namespace-level decision with cross-tenant impact. An MCP tool surfaces PROMOTABLE candidates for approve/reject. Per-namespace auto-promote is a config flag for namespaces that don't need human review.
+
+The orchestrator is designed but not yet implemented. Template registration — making promoted intents matchable via `IntentNormaliser.resolve()` — is blocked on a cross-module change into `template-registry-llm`. The promoted intents exist in `IntentRegistry` and `VariationCorpus` but won't resolve from text until that wiring lands.
