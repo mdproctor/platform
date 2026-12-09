@@ -165,6 +165,7 @@ enum CandidateState {
 |------|----|---------|-------------|
 | ACTIVE | EVALUATING | Mechanical composite score crosses `evaluation-threshold` | Yes |
 | EVALUATING | ACTIVE | LLM scores return below `promotion-threshold` | Yes |
+| EVALUATING | ACTIVE | Evaluation fails (timeout, error, parse failure) | Yes |
 | EVALUATING | PROMOTABLE | Composite score (with LLM dims) exceeds `promotion-threshold` | Yes |
 | PROMOTABLE | ACTIVE | Composite score decays below `promotion-threshold` during scheduled decay | Yes |
 | PROMOTABLE | PROMOTED | Human approves or auto-promote enabled | No |
@@ -173,6 +174,8 @@ enum CandidateState {
 | ARCHIVED | ACTIVE | New observations push composite score above `archival-threshold` | Yes |
 
 PROMOTED and REJECTED are terminal states. A rejected candidate cannot be reconsidered — if the same compound pattern should be evaluated again, the human must reset the state via admin tooling (not part of this design).
+
+**Evaluation failure handling:** When LLM evaluation fails (timeout, `AgentTimeoutException`, parse failure, `NoOpAgentProvider` returning empty text), the candidate transitions back to ACTIVE. An `evaluationAttempts` counter on the candidate tracks consecutive failures. The evaluation trigger skips candidates where `evaluationAttempts` exceeds a configurable limit (`casehub.intent.composition.max-evaluation-attempts`, default 3). The counter resets on any successful evaluation or when the mechanical composite score changes (new observations arrive).
 
 ### 4.5 CompositionGraphStore
 
@@ -233,7 +236,7 @@ class CompositionObserver implements IntentSessionReporter {
 }
 ```
 
-Receives session reports, records observations in the graph, updates mechanical scores incrementally, and checks whether any candidate has crossed the LLM evaluation threshold.
+Receives session reports, records observations in the graph, updates mechanical scores incrementally, and checks whether any candidate has crossed the LLM evaluation threshold. Sessions with fewer than 2 steps are silently ignored — a single intent is already atomic and recording it as a compound candidate is nonsensical.
 
 ### 5.2 Mechanical Scoring
 
@@ -303,16 +306,29 @@ Triggered when a candidate enters PROMOTABLE state (scores exceed promotion thre
    
 4. Approval gate
    ├─ Default: queue for human approval (cross-tenant impact — see §7)
+   ├─ Authorization: requires COMPOSITION_PROMOTE action on the namespace
+   │   resource via AccessControlProvider. The approval surface must
+   │   present: candidate components, scores, the cross-tenant impact
+   │   statement ("this intent will be matchable for all tenants in
+   │   namespace X"), and generated variations for review.
    ├─ Config: casehub.intent.composition.auto-promote.<namespace>=true
+   │   (bypasses approval gate entirely — namespace admin responsibility)
    └─ If approval-required: candidate stays PROMOTABLE until approved
    
-5. Registration (three targets — all required)
-   ├─ IntentRegistry.register(promotedAtomicIntent)
-   ├─ VariationCorpus.register(intentName, generatedVariations)
-   ├─ Build TemplateDefinition with generated variations as patterns,
-   │   add to target TemplateNamespace, register via
-   │   UnifiedTemplateRegistry.replaceOrRegister(expandedNamespace)
-   ├─ Record promoted intent source in PromotedIntentSourceRegistry (§5.7)
+5. Registration (idempotent — safe for concurrent cross-tenant promotion)
+   ├─ Check IntentRegistry.resolve(intentName, namespace):
+   │   ├─ EXISTS: intent already promoted by another tenant's candidate.
+   │   │   Merge new variations into existing TemplateDefinition via
+   │   │   replaceOrRegister(). Skip IntentRegistry.register().
+   │   │   PromotedIntentSourceRegistry keeps the original source (no overwrite).
+   │   └─ NOT EXISTS: full registration path:
+   │       ├─ IntentRegistry.register(promotedAtomicIntent)
+   │       ├─ Build TemplateDefinition with generated variations as patterns,
+   │       │   add to target TemplateNamespace, register via
+   │       │   UnifiedTemplateRegistry.replaceOrRegister(expandedNamespace)
+   │       └─ Record promoted intent source in PromotedIntentSourceRegistry (§5.7)
+   ├─ VariationCorpus.register(intentName, generatedVariations) — always
+   │   (merge-safe: new variations are added to the existing set)
    └─ CandidateState → PROMOTED
    
 6. Cascade collapse
@@ -335,7 +351,7 @@ The validation checks align with the epic's (#1052) four safety boundary conditi
 
 A scheduled process (`@Scheduled`, configurable interval, default daily):
 
-1. Apply exponential decay to all active candidates' frequency scores
+1. Apply exponential decay to all non-terminal candidates' frequency scores (ACTIVE, EVALUATING, PROMOTABLE — not PROMOTED, REJECTED, or ARCHIVED)
 2. Recompute composite scores
 3. Archive candidates below the archival threshold (configurable, default 0.1)
 4. Enforce per-namespace cardinality limit (configurable, default 1000 active candidates) — lowest-scoring candidates are archived first
@@ -367,6 +383,31 @@ The composition pipeline registers each promoted intent's source candidate at pr
 
 Persistence: the mapping is stored in `composition_promoted_intent_source` (§6.2). The table is small (one row per promoted intent) and append-only after promotion.
 
+### 5.8 Startup Recovery
+
+Promoted intent templates are registered in `UnifiedTemplateRegistry` at promotion time (§5.4 step 5) but `UnifiedTemplateRegistry` is an in-memory data structure rebuilt from design-time YAML on each restart. Promoted intents have no YAML definition — without a startup recovery mechanism, they are unmatchable after every application restart.
+
+The existing Phase 1–2 learning loop self-heals: when a previously-learned phrasing arrives, the LLM re-resolves it, auto-promotion triggers, and the variation is re-registered. But promoted compound intents have NO self-healing path — candidates are in terminal PROMOTED state, the promotion pipeline won't run again, and the LLM can't resolve a compound utterance without a template to match against.
+
+**Recovery hook** — `CompositionStartupRecovery @Startup @ApplicationScoped`:
+
+```
+1. Read all promoted intents from composition_promoted_intent_source
+   (promoted_intent_name, namespace, parameters)
+2. For each, read variations from VariationCorpus (which is loaded
+   before this hook runs — AdaptiveTemplateRegistry.register()
+   loads variations during namespace registration)
+3. Build a TemplateDefinition with the variations as patterns and
+   the stored parameters as variables
+4. Add the TemplateDefinition to the target TemplateNamespace
+5. Register via UnifiedTemplateRegistry.replaceOrRegister()
+6. Register the AtomicIntent in IntentRegistry
+```
+
+**Ordering:** This hook runs AFTER `AdaptiveTemplateRegistry.register()` has processed all design-time namespaces (which loads VariationCorpus entries). It runs BEFORE `TemplateBackedIntentRegistry.scan()` (if scan is called at startup). The `@Startup` annotation with `@Priority(APPLICATION + 200)` ensures correct sequencing after namespace registration but before consumers start resolving.
+
+**Persistence requirement:** `composition_promoted_intent_source` (§6.2) is extended with a `parameters` column (`JSONB`, `Set<String>`) to store the promoted intent's parameters alongside the source mapping. Without this, the startup hook cannot reconstruct the `AtomicIntent` or `TemplateDefinition`.
+
 ## 6. Persistence
 
 ### 6.1 In-Memory Implementation
@@ -380,7 +421,7 @@ Persistence: the mapping is stored in `composition_promoted_intent_source` (§6.
 - `composition_candidate` — id, namespace, tenancy_id, mode, state, scores (JSONB), first_observed, last_observed
 - `composition_component` — candidate_id (FK), intent_name, position
 - `composition_promotion_history` — id, candidate_id, promoted_intent_name, promoted_at, promoted_by (actor or "auto"), reshaped (boolean), predecessor_id (nullable — for cascade-collapsed candidates)
-- `composition_promoted_intent_source` — promoted_intent_name, namespace, candidate_id (FK) — maps promoted intents back to their source candidate for confirmation rate feedback (§5.7)
+- `composition_promoted_intent_source` — promoted_intent_name, namespace, candidate_id (FK), parameters (JSONB, `Set<String>`) — maps promoted intents back to their source candidate for confirmation rate feedback (§5.7) and provides the data needed for startup recovery (§5.8)
 
 Indexes on (namespace, tenancy_id, state) and (intent_name, namespace, tenancy_id) for the reverse lookup. Unique index on (promoted_intent_name, namespace) in `composition_promoted_intent_source`.
 
@@ -434,6 +475,7 @@ The pipeline never makes a promotion decision without an LLM — it defers, neve
 | `casehub.intent.composition.cascade-depth-limit` | `3` | Maximum cascade depth on sub-tree collapse |
 | `casehub.intent.composition.llm-score-ttl-days` | `7` | Cache TTL for LLM-scored dimensions |
 | `casehub.intent.composition.decay-interval` | `24h` | Interval for the scheduled decay/eviction pass |
+| `casehub.intent.composition.max-evaluation-attempts` | `3` | Consecutive LLM evaluation failures before skipping candidate |
 | `casehub.intent.composition.weights.decayed-frequency` | `0.30` | Composite score weight for decayed frequency |
 | `casehub.intent.composition.weights.complexity` | `0.10` | Composite score weight for complexity |
 | `casehub.intent.composition.weights.parameter-compatibility` | `0.15` | Composite score weight for parameter compatibility |
