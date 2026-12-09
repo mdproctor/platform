@@ -89,6 +89,7 @@ All types in `io.casehub.platform.nlp.intent`. These are internal to the composi
 record CompoundCandidate(String id, String namespace, String tenancyId,
                          List<ComponentRef> components, CompositionMode mode,
                          CandidateScores scores, CandidateState state,
+                         int evaluationAttempts,
                          Instant firstObserved, Instant lastObserved) {}
 ```
 
@@ -306,11 +307,12 @@ Triggered when a candidate enters PROMOTABLE state (scores exceed promotion thre
    
 4. Approval gate
    ├─ Default: queue for human approval (cross-tenant impact — see §7)
-   ├─ Authorization: requires COMPOSITION_PROMOTE action on the namespace
-   │   resource via AccessControlProvider. The approval surface must
-   │   present: candidate components, scores, the cross-tenant impact
-   │   statement ("this intent will be matchable for all tenants in
-   │   namespace X"), and generated variations for review.
+   ├─ Authorization: requires AclAction.ADMIN on the namespace resource
+   │   via AccessControlProvider. Composition promotion is an administrative
+   │   operation on the namespace — no new AclAction value needed.
+   │   The approval surface must present: candidate components, scores,
+   │   the cross-tenant impact statement ("this intent will be matchable
+   │   for all tenants in namespace X"), and generated variations for review.
    ├─ Config: casehub.intent.composition.auto-promote.<namespace>=true
    │   (bypasses approval gate entirely — namespace admin responsibility)
    └─ If approval-required: candidate stays PROMOTABLE until approved
@@ -389,24 +391,43 @@ Promoted intent templates are registered in `UnifiedTemplateRegistry` at promoti
 
 The existing Phase 1–2 learning loop self-heals: when a previously-learned phrasing arrives, the LLM re-resolves it, auto-promotion triggers, and the variation is re-registered. But promoted compound intents have NO self-healing path — candidates are in terminal PROMOTED state, the promotion pipeline won't run again, and the LLM can't resolve a compound utterance without a template to match against.
 
+**API requirement:** `UnifiedTemplateRegistry` has no public method to add a single template to an existing namespace. `register()` throws `IllegalArgumentException` on duplicate namespace names. `getNamespaceFromSnapshot()` is `protected` on `InMemoryTemplateRegistry`, inaccessible from outside the class hierarchy. The existing internal workaround (`registerLearnedVariation()` on `AdaptiveTemplateRegistry`) uses `protected` access to get-expand-replace.
+
+The composition pipeline requires a new public method on `AdaptiveTemplateRegistry`:
+
+```java
+public void registerPromotedTemplate(String namespaceName, TemplateDefinition template) {
+    TemplateNamespace ns = getNamespaceFromSnapshot(namespaceName);
+    if (ns == null) return;
+    Map<String, TemplateDefinition> expanded = new LinkedHashMap<>(ns.templates());
+    expanded.put(template.name(), template);
+    TemplateNamespace expandedNs = new TemplateNamespace(
+        ns.name(), expanded, ns.language(), ns.version(), ns.config());
+    snapshotReplaceNamespace(namespaceName, expandedNs);
+    compileAndStore(expandedNs);
+    computeTemplateEmbeddings(expandedNs);
+}
+```
+
+This follows the same get-expand-replace pattern as `registerLearnedVariation()` but (a) can CREATE a new template, not just expand an existing one, and (b) uses `snapshotReplaceNamespace()` instead of `replaceOrRegister()` to avoid triggering the async VariationCorpus clearing. The method is on the implementation class (`AdaptiveTemplateRegistry` in `template-registry-llm`), not the SPI — no `UnifiedTemplateRegistry` interface change needed. The composition pipeline in `intent-normaliser` already depends on `template-registry-llm`.
+
+**Self-contained recovery data:** The recovery hook reads variation data from `composition_promoted_intent_source`, NOT from VariationCorpus. `AdaptiveTemplateRegistry.replaceOrRegister()` asynchronously clears VariationCorpus entries for the namespace — so variations registered at promotion time may be absent from VariationCorpus on subsequent restarts. Storing the generated variations directly in `composition_promoted_intent_source` makes recovery entirely self-contained.
+
 **Recovery hook** — `CompositionStartupRecovery @Startup @ApplicationScoped`:
 
 ```
 1. Read all promoted intents from composition_promoted_intent_source
-   (promoted_intent_name, namespace, parameters)
-2. For each, read variations from VariationCorpus (which is loaded
-   before this hook runs — AdaptiveTemplateRegistry.register()
-   loads variations during namespace registration)
-3. Build a TemplateDefinition with the variations as patterns and
-   the stored parameters as variables
-4. Add the TemplateDefinition to the target TemplateNamespace
-5. Register via UnifiedTemplateRegistry.replaceOrRegister()
-6. Register the AtomicIntent in IntentRegistry
+   (promoted_intent_name, namespace, parameters, variations)
+2. For each, build a TemplateDefinition with the stored variations
+   as patterns and the stored parameters as variables
+3. Call adaptiveTemplateRegistry.registerPromotedTemplate(
+       namespaceName, templateDefinition)
+4. Register the AtomicIntent in IntentRegistry
 ```
 
-**Ordering:** This hook runs AFTER `AdaptiveTemplateRegistry.register()` has processed all design-time namespaces (which loads VariationCorpus entries). It runs BEFORE `TemplateBackedIntentRegistry.scan()` (if scan is called at startup). The `@Startup` annotation with `@Priority(APPLICATION + 200)` ensures correct sequencing after namespace registration but before consumers start resolving.
+**Ordering:** This hook runs AFTER `AdaptiveTemplateRegistry.register()` has processed all design-time namespaces. The `@Startup` annotation with `@Priority(APPLICATION + 200)` ensures correct sequencing after namespace registration but before consumers start resolving.
 
-**Persistence requirement:** `composition_promoted_intent_source` (§6.2) is extended with a `parameters` column (`JSONB`, `Set<String>`) to store the promoted intent's parameters alongside the source mapping. Without this, the startup hook cannot reconstruct the `AtomicIntent` or `TemplateDefinition`.
+**Persistence requirement:** `composition_promoted_intent_source` (§6.2) stores `parameters` (`JSONB`, `Set<String>`) and `variations` (`JSONB`, `List<String>`) alongside the source mapping. Without these, the startup hook cannot reconstruct the `AtomicIntent` or `TemplateDefinition`.
 
 ## 6. Persistence
 
@@ -421,7 +442,7 @@ The existing Phase 1–2 learning loop self-heals: when a previously-learned phr
 - `composition_candidate` — id, namespace, tenancy_id, mode, state, scores (JSONB), first_observed, last_observed
 - `composition_component` — candidate_id (FK), intent_name, position
 - `composition_promotion_history` — id, candidate_id, promoted_intent_name, promoted_at, promoted_by (actor or "auto"), reshaped (boolean), predecessor_id (nullable — for cascade-collapsed candidates)
-- `composition_promoted_intent_source` — promoted_intent_name, namespace, candidate_id (FK), parameters (JSONB, `Set<String>`) — maps promoted intents back to their source candidate for confirmation rate feedback (§5.7) and provides the data needed for startup recovery (§5.8)
+- `composition_promoted_intent_source` — promoted_intent_name, namespace, candidate_id (FK), parameters (JSONB, `Set<String>`), variations (JSONB, `List<String>`) — maps promoted intents back to their source candidate for confirmation rate feedback (§5.7) and provides self-contained data for startup recovery (§5.8). Variations are stored here rather than read from VariationCorpus at recovery time because `AdaptiveTemplateRegistry.replaceOrRegister()` asynchronously clears VariationCorpus entries
 
 Indexes on (namespace, tenancy_id, state) and (intent_name, namespace, tenancy_id) for the reverse lookup. Unique index on (promoted_intent_name, namespace) in `composition_promoted_intent_source`.
 
