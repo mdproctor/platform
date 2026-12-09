@@ -40,7 +40,7 @@ Cascade (depth-limited, per-step validated)
 
 ## 3. SPI Types (platform-api)
 
-All types in `io.casehub.platform.api.nlp`. Zero new dependencies.
+All types in `io.casehub.platform.api.nlp`. Zero new dependencies. Only the session reporting contract belongs here — the composition graph, candidates, and scoring are implementation types in `intent-normaliser` (§5).
 
 ### 3.1 IntentSessionReporter
 
@@ -74,7 +74,11 @@ enum CompositionMode { SEQUENTIAL, UNORDERED }
 
 The caller decides the mode based on the session's semantics. A session may contain a mix of sequential and unordered sub-groups, reported as separate `reportSession()` calls.
 
-### 3.4 CompoundCandidate
+## 4. Implementation Types (intent-normaliser)
+
+All types in `io.casehub.platform.nlp.intent`. These are internal to the composition pipeline — not exposed as platform-api SPIs.
+
+### 4.1 CompoundCandidate
 
 ```java
 record CompoundCandidate(String id, String namespace, String tenancyId,
@@ -85,7 +89,7 @@ record CompoundCandidate(String id, String namespace, String tenancyId,
 
 A compound intent pattern observed in the composition graph. Created on the first observation, updated incrementally on subsequent observations. The id is a deterministic hash of (namespace, component names, mode) — same co-occurrence always maps to the same candidate.
 
-### 3.5 ComponentRef
+### 4.2 ComponentRef
 
 ```java
 record ComponentRef(String intentName, int position) {}
@@ -93,7 +97,7 @@ record ComponentRef(String intentName, int position) {}
 
 A reference to an atomic intent within a compound. Position is meaningful for SEQUENTIAL compounds (ordering), ignored for UNORDERED.
 
-### 3.6 CandidateScores
+### 4.3 CandidateScores
 
 ```java
 record CandidateScores(
@@ -125,7 +129,7 @@ Two tiers of scoring:
 
 LLM scores are cached with a configurable TTL (default 7 days). The composite score weights all available dimensions; null LLM dimensions are excluded from the weighted average rather than treated as zero.
 
-### 3.7 CandidateState
+### 4.4 CandidateState
 
 ```java
 enum CandidateState {
@@ -138,7 +142,7 @@ enum CandidateState {
 }
 ```
 
-### 3.8 CompositionGraphStore
+### 4.5 CompositionGraphStore
 
 ```java
 interface CompositionGraphStore {
@@ -164,7 +168,7 @@ interface CompositionGraphStore {
 
 The persistence SPI for the composition graph. `findByComponent` is the reverse index — given an atomic intent, find all compounds it appears in. This is what enables shared sub-sequence statistics.
 
-### 3.9 CompoundCandidateStats
+### 4.6 CompoundCandidateStats
 
 ```java
 record CompoundCandidateStats(
@@ -178,9 +182,9 @@ record CompoundCandidateStats(
 
 Corpus-wide statistics. `componentFrequency` maps each atomic intent name to the number of compounds it appears in — the hub score. High-hub intents (appearing in many compounds) are common preparatory or concluding steps.
 
-## 4. Implementation Module (intent-normaliser)
+## 5. Implementation Module (intent-normaliser)
 
-### 4.1 CompositionObserver
+### 5.1 CompositionObserver
 
 ```java
 @ApplicationScoped
@@ -199,7 +203,7 @@ class CompositionObserver implements IntentSessionReporter {
 
 Receives session reports, records observations in the graph, updates mechanical scores incrementally, and checks whether any candidate has crossed the LLM evaluation threshold.
 
-### 4.2 Mechanical Scoring
+### 5.2 Mechanical Scoring
 
 Updated on every session report. Pure computation — no LLM calls:
 
@@ -210,7 +214,7 @@ Updated on every session report. Pure computation — no LLM calls:
 5. Compute complexity as inverse component count
 6. Recompute composite score from available dimensions
 
-### 4.3 LLM Evaluation
+### 5.3 LLM Evaluation
 
 Triggered when a candidate's mechanical composite score crosses the evaluation threshold. Dispatched asynchronously (CDI async event or virtual thread) to avoid blocking the session reporting path.
 
@@ -235,7 +239,7 @@ The LLM evaluates:
 
 Results are cached in the candidate's scores.
 
-### 4.4 Promotion Pipeline
+### 5.4 Promotion Pipeline
 
 Triggered when a candidate enters PROMOTABLE state (scores exceed promotion threshold) and either auto-promote is enabled for the namespace or a human approves.
 
@@ -276,7 +280,7 @@ Triggered when a candidate enters PROMOTABLE state (scores exceed promotion thre
    └─ Dry-run mode: show effects before committing
 ```
 
-### 4.5 Decay and Eviction
+### 5.5 Decay and Eviction
 
 A scheduled process (`@Scheduled`, configurable interval, default daily):
 
@@ -286,7 +290,7 @@ A scheduled process (`@Scheduled`, configurable interval, default daily):
 4. Enforce per-namespace cardinality limit (configurable, default 1000 active candidates) — lowest-scoring candidates are archived first
 5. Archived candidates are not deleted — they retain their observation history and can be reactivated if new observations push their scores above the archival threshold
 
-### 4.6 Shared Sub-Sequence Analysis
+### 5.6 Shared Sub-Sequence Analysis
 
 The reverse index (`findByComponent`) enables corpus-wide analysis without a separate data structure:
 
@@ -294,13 +298,13 @@ The reverse index (`findByComponent`) enables corpus-wide analysis without a sep
 - **Shared sub-sequences** — two candidates sharing a suffix (e.g., both ending with `→ notify`) are detected by intersecting the compound sets from `findByComponent("notify", ...)`.
 - **Sub-tree promotion priority** — when a shared sub-sequence appears in multiple candidates, it may be more valuable to promote the sub-sequence first (as a smaller, higher-quality atom) before attempting the larger compounds. The scoring model naturally favours this: smaller compounds have higher complexity scores and shared sub-sequences have higher effective frequency.
 
-## 5. Persistence
+## 6. Persistence
 
-### 5.1 In-Memory Implementation
+### 6.1 In-Memory Implementation
 
 `@Alternative @Priority(100)` volatile `InMemoryCompositionGraphStore`. ConcurrentHashMap-backed. For testing and ephemeral installs. Data lost on restart.
 
-### 5.2 JPA Implementation
+### 6.2 JPA Implementation
 
 `@ApplicationScoped` JPA `JpaCompositionGraphStore`. PostgreSQL with Flyway migrations. Tables:
 
@@ -310,11 +314,11 @@ The reverse index (`findByComponent`) enables corpus-wide analysis without a sep
 
 Indexes on (namespace, tenancy_id, state) and (intent_name, namespace, tenancy_id) for the reverse lookup.
 
-### 5.3 Mutual Exclusivity
+### 6.3 Mutual Exclusivity
 
 Same pattern as other platform persistence modules. Do NOT combine in-memory and JPA in the same scope.
 
-## 6. Multi-Tenancy
+## 7. Multi-Tenancy
 
 Unconditional tenant isolation throughout:
 
@@ -324,7 +328,7 @@ Unconditional tenant isolation throughout:
 - One tenant's compound patterns never affect another tenant's intent namespace
 - The reverse index (findByComponent) is tenant-scoped
 
-## 7. LLM Unavailability
+## 8. LLM Unavailability
 
 When no LLM is available (`NoOpAgentProvider @DefaultBean`):
 
@@ -337,7 +341,7 @@ When no LLM is available (`NoOpAgentProvider @DefaultBean`):
 
 The pipeline never makes a promotion decision without an LLM — it defers, never guesses.
 
-## 8. Configuration
+## 9. Configuration
 
 | Config key | Default | Description |
 |------------|---------|-------------|
@@ -353,18 +357,18 @@ The pipeline never makes a promotion decision without an LLM — it defers, neve
 | `casehub.intent.composition.llm-score-ttl-days` | `7` | Cache TTL for LLM-scored dimensions |
 | `casehub.intent.composition.decay-interval` | `24h` | Interval for the scheduled decay/eviction pass |
 
-## 9. What Stays Where It Is
+## 10. What Stays Where It Is
 
 | Code | Why it stays |
 |------|-------------|
 | `IntentNormaliser` | Stays stateless — resolve(text, namespace) with no session context |
 | `AutoPromotingIntentNormaliser` | Governs individual variation learning, not composition promotion |
 | `TemplateBackedIntentFeedback` | Confirm() for individual intent feedback, not compound sessions |
-| `CollisionDetector` | Reused by composition validation (§4.4 step 3), not duplicated |
+| `CollisionDetector` | Reused by composition validation (§5.4 step 3), not duplicated |
 | `VariationCorpus` / `VariationCorpusRegistry` | Promoted intents register variations through the existing SPI |
 | `CorpusVariationGenerator` / `LlmVariationSeeder` | Design-time variation generation — composition adds runtime generation |
 
-## 10. Not In Scope
+## 11. Not In Scope
 
 **Cross-repo integration (Phase 4):** Wiring IntentSessionReporter into life, agency, and governance. The SPI is designed here; the callers are wired in Phase 4.
 
@@ -372,7 +376,7 @@ The pipeline never makes a promotion decision without an LLM — it defers, neve
 
 **Conditional dependencies:** "Transfer if balance sufficient" — a conditional relationship between components. The current model (SEQUENTIAL, UNORDERED) can be extended with composition annotations without redesigning the data model.
 
-## 11. Implementation Issues
+## 12. Implementation Issues
 
 | # | Title | Scale | Complexity |
 |---|-------|-------|------------|
