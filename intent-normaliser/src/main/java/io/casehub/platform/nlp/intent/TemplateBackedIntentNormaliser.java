@@ -29,16 +29,22 @@ public class TemplateBackedIntentNormaliser implements IntentNormaliser {
 
     private final UnifiedTemplateRegistry registry;
     private final double ambiguityMargin;
+    private final double autoThreshold;
+    private final double confirmThreshold;
 
     @Inject
     public TemplateBackedIntentNormaliser(final UnifiedTemplateRegistry registry) {
-        this(registry, DEFAULT_AMBIGUITY_MARGIN);
+        this(registry, DEFAULT_AMBIGUITY_MARGIN, 0.95, 0.80);
     }
 
     TemplateBackedIntentNormaliser(final UnifiedTemplateRegistry registry,
-                                   final double ambiguityMargin) {
-        this.registry = Objects.requireNonNull(registry, "registry");
-        this.ambiguityMargin = ambiguityMargin;
+                                   final double ambiguityMargin,
+                                   final double autoThreshold,
+                                   final double confirmThreshold) {
+        this.registry         = Objects.requireNonNull(registry, "registry");
+        this.ambiguityMargin  = ambiguityMargin;
+        this.autoThreshold    = autoThreshold;
+        this.confirmThreshold = confirmThreshold;
     }
 
     @Override
@@ -66,14 +72,14 @@ public class TemplateBackedIntentNormaliser implements IntentNormaliser {
         if (competing.size() <= 1) {
             return new IntentResolution.Resolved(
                     toIntent(best.templateName(), namespace, best.fields().keySet()),
-                    ConfidenceScore.of(best.score()),
+                    ConfidenceScore.of(best.score(), autoThreshold, confirmThreshold),
                     best.fields());
         }
 
         List<IntentResolution.Resolved> candidates = competing.stream()
                 .map(c -> new IntentResolution.Resolved(
                         toIntent(c.templateName(), namespace, Set.of()),
-                        ConfidenceScore.of(c.score()),
+                        ConfidenceScore.of(c.score(), autoThreshold, confirmThreshold),
                         Map.of()))
                 .toList();
 

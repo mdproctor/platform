@@ -138,7 +138,7 @@ class TemplateBackedIntentNormaliserTest {
 
     @Test
     void customAmbiguityMarginControlsCompetingThreshold() {
-        var tightNormaliser = new TemplateBackedIntentNormaliser(registry, 0.02);
+        var tightNormaliser = new TemplateBackedIntentNormaliser(registry, 0.02, 0.95, 0.80);
 
         var matched = new TemplateMatch.Matched(
                 "banking", "transfer-funds", 0,

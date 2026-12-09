@@ -1,6 +1,9 @@
 package io.casehub.template.registry.llm;
 
 import io.casehub.neocortex.inference.DenseEmbedder;
+import io.casehub.platform.api.nlp.ConfidenceScore;
+import io.casehub.platform.api.nlp.ConfidenceScore.ConfidenceBand;
+import io.casehub.neocortex.inference.tasks.NliClassifier;
 import io.casehub.template.registry.AdaptiveFallbackMatcher;
 import io.casehub.template.registry.AnnotatedToken;
 import io.casehub.template.registry.CandidateOutcome;
@@ -21,8 +24,6 @@ import io.casehub.template.registry.TemplateMatch;
 import io.casehub.template.registry.TemplateNamespace;
 import io.casehub.template.registry.VariationStore;
 import io.casehub.template.registry.nlp.NlpTemplateRegistry;
-import io.casehub.neocortex.inference.tasks.NliClassifier;
-import io.casehub.neocortex.inference.tasks.NliResult;
 import io.casehub.template.registry.nlp.svo.LemmatisedKeywordFilter;
 import io.casehub.template.registry.nlp.svo.NlpTemplateCompiler;
 import io.casehub.template.registry.nlp.svo.StructuralMatcher;
@@ -54,7 +55,8 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
     private final double                                                     localScoreThreshold;
     private final double                                                     affinityThreshold;
     private final AdaptiveFallbackMatcher                                    fallbackMatcher;
-    private final double                                                     confidenceThreshold;
+    private final double                                                     autoThreshold;
+    private final double                                                     confirmThreshold;
     private final ClassificationCache                                        classificationCache;
     private final DenseEmbedder                                             denseEmbedder;
     private final double                                                     embeddingSimilarityThreshold;
@@ -76,10 +78,10 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                                     Map<String, MatchingStrategy> strategies,
                                     double scoreThreshold,
                                     AdaptiveFallbackMatcher fallbackMatcher,
-                                    double confidenceThreshold,
+                                    double confirmThreshold,
                                     ClassificationCache classificationCache) {
         this(tokenizerFactory, familyRegistry, strategies, scoreThreshold,
-             fallbackMatcher, confidenceThreshold, classificationCache, null, 0.5, null);
+             fallbackMatcher, confirmThreshold, classificationCache, null, 0.5, null);
     }
 
 
@@ -88,12 +90,12 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                                     Map<String, MatchingStrategy> strategies,
                                     double scoreThreshold,
                                     AdaptiveFallbackMatcher fallbackMatcher,
-                                    double confidenceThreshold,
+                                    double confirmThreshold,
                                     ClassificationCache classificationCache,
                                     DenseEmbedder denseEmbedder,
                                     double embeddingSimilarityThreshold) {
         this(tokenizerFactory, familyRegistry, strategies, scoreThreshold,
-             fallbackMatcher, confidenceThreshold, classificationCache,
+             fallbackMatcher, confirmThreshold, classificationCache,
              denseEmbedder, embeddingSimilarityThreshold, null);
     }
 
@@ -102,13 +104,13 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                                     Map<String, MatchingStrategy> strategies,
                                     double scoreThreshold,
                                     AdaptiveFallbackMatcher fallbackMatcher,
-                                    double confidenceThreshold,
+                                    double confirmThreshold,
                                     ClassificationCache classificationCache,
                                     DenseEmbedder denseEmbedder,
                                     double embeddingSimilarityThreshold,
                                     io.casehub.template.registry.MessageFormatResolver resolver) {
         this(tokenizerFactory, familyRegistry, strategies, scoreThreshold,
-             fallbackMatcher, confidenceThreshold, classificationCache,
+             fallbackMatcher, confirmThreshold, classificationCache,
              denseEmbedder, embeddingSimilarityThreshold, resolver, VariationStore.noOp(), null);
     }
 
@@ -117,7 +119,7 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                                     Map<String, MatchingStrategy> strategies,
                                     double scoreThreshold,
                                     AdaptiveFallbackMatcher fallbackMatcher,
-                                    double confidenceThreshold,
+                                    double confirmThreshold,
                                     ClassificationCache classificationCache,
                                     DenseEmbedder denseEmbedder,
                                     double embeddingSimilarityThreshold,
@@ -125,7 +127,7 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                                     VariationStore variationStore,
                                     java.util.concurrent.ExecutorService executor) {
         this(tokenizerFactory, familyRegistry, strategies, scoreThreshold,
-             fallbackMatcher, confidenceThreshold, classificationCache,
+             fallbackMatcher, confirmThreshold, classificationCache,
              denseEmbedder, embeddingSimilarityThreshold, resolver,
              variationStore, executor, null, DEFAULT_ENTAILMENT_THRESHOLD);
     }
@@ -135,7 +137,7 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                                     Map<String, MatchingStrategy> strategies,
                                     double scoreThreshold,
                                     AdaptiveFallbackMatcher fallbackMatcher,
-                                    double confidenceThreshold,
+                                    double confirmThreshold,
                                     ClassificationCache classificationCache,
                                     DenseEmbedder denseEmbedder,
                                     double embeddingSimilarityThreshold,
@@ -149,9 +151,10 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
         this.localScoreThreshold          = scoreThreshold;
         this.affinityThreshold            = DEFAULT_AFFINITY_THRESHOLD;
         this.fallbackMatcher              = fallbackMatcher;
-        this.confidenceThreshold          = confidenceThreshold;
+        this.autoThreshold                = Math.max(confirmThreshold, 0.95);
+        this.confirmThreshold             = confirmThreshold;
         this.classificationCache          = classificationCache;
-        this.denseEmbedder               = denseEmbedder;
+        this.denseEmbedder                = denseEmbedder;
         this.embeddingSimilarityThreshold = embeddingSimilarityThreshold;
         this.variationStore               = variationStore != null ? variationStore : VariationStore.noOp();
         this.executor                     = executor;
@@ -677,13 +680,15 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
 
             classificationCache.putPositive(cacheKey, matched);
 
-            if (matched.confidence() >= confidenceThreshold) {
+            ConfidenceScore llmConfidence = ConfidenceScore.of(
+                    matched.confidence(), autoThreshold, confirmThreshold);
+            if (llmConfidence.band() != ConfidenceBand.ESCALATE) {
                 tryRegisterVariation(namespaceName, matched);
             }
 
             return new TemplateMatch.Matched(
                     namespaceName, matched.templateName(), -1,
-                    matched.fields(), 0.9, ns.version());
+                    matched.fields(), matched.confidence(), ns.version());
         }
 
         classificationCache.putNegative(cacheKey);

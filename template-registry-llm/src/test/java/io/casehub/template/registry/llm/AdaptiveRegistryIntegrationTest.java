@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li><b>Regex</b> — exact pattern match against canonical + seeded patterns (score 1.0)</li>
  *   <li><b>NLP structural</b> — lemmatised matching handles inflection: "approved" → "approve" (score 0.5–1.0)</li>
  *   <li><b>Adaptive LLM fallback</b> — classifies semantic paraphrases, extracts fields,
- *       and registers learned variations so the structural tiers handle them next time (score 0.9)</li>
+ *       and registers learned variations so the structural tiers handle them next time (score = LLM confidence)</li>
  * </ol>
  *
  * <p>The LLM is simulated via stub implementations of {@link AdaptiveFallbackMatcher}.
@@ -225,7 +225,7 @@ class AdaptiveRegistryIntegrationTest {
             // Simulated LLM: always classifies as vote/approve for these paraphrases.
             // A real LLM would inspect the input semantically; the stub proves the
             // pipeline mechanics — the classifier is called, fields are extracted,
-            // the result is returned as a Matched with score 0.9.
+            // the result is returned as a Matched with the LLM's confidence score.
             AdaptiveFallbackMatcher fallback = (in, candidates, lang) ->
                 new ClassificationResult.Matched("vote",
                     Map.of("decision", "approve", "subject", extractSubject(in)),
@@ -243,9 +243,9 @@ class AdaptiveRegistryIntegrationTest {
             assertThat(matched.templateName()).isEqualTo("vote");
             assertThat(matched.fields()).containsEntry("decision", "approve");
             assertThat(matched.score())
-                .as("adaptive match score is 0.9 — lower than regex (1.0),"
+                .as("adaptive match score reflects LLM confidence — lower than regex (1.0),"
                     + " distinguishable in downstream processing")
-                .isEqualTo(0.9);
+                .isEqualTo(0.95);
             assertThat(matched.patternIndex())
                 .as("pattern index is -1 — not from the compiled pattern set")
                 .isEqualTo(-1);
@@ -328,8 +328,8 @@ class AdaptiveRegistryIntegrationTest {
                 .as("'This design gets my approve' — tiers 1+2 miss, tier 3 classifies via LLM")
                 .isInstanceOf(TemplateMatch.Matched.class);
             assertThat(((TemplateMatch.Matched) first).score())
-                .as("score 0.9 distinguishes LLM-classified matches from structural (1.0)")
-                .isEqualTo(0.9);
+                .as("score reflects LLM confidence — distinguishes from structural (1.0)")
+                .isEqualTo(0.95);
             assertThat(((TemplateMatch.Matched) first).templateName())
                 .as("LLM correctly identifies the 'vote' template")
                 .isEqualTo("vote");
@@ -360,7 +360,7 @@ class AdaptiveRegistryIntegrationTest {
                 .isInstanceOf(TemplateMatch.Matched.class);
             var matched = (TemplateMatch.Matched) second;
             assertThat(matched.score())
-                .as("score 1.0 proves regex handled it, not LLM (which returns 0.9)")
+                .as("score 1.0 proves regex handled it, not LLM")
                 .isEqualTo(1.0);
             assertThat(matched.fields())
                 .as("field extraction works correctly from the learned pattern")
@@ -813,7 +813,7 @@ class AdaptiveRegistryIntegrationTest {
             assertThat(adaptiveCandidate)
                 .as("ADAPTIVE_MATCHED appears in trace output")
                 .isPresent();
-            assertThat(adaptiveCandidate.get().score()).isEqualTo(0.9);
+            assertThat(adaptiveCandidate.get().score()).isEqualTo(0.95);
 
             // Structural candidates also present — the trace shows the full pipeline
             var structuralCandidates = result.trace().candidates().stream()
@@ -839,7 +839,7 @@ class AdaptiveRegistryIntegrationTest {
      *   <li>Register a vote template with the canonical pattern</li>
      *   <li>Match exact input → tier 1 regex (score 1.0, 0 LLM calls)</li>
      *   <li>Match inflected input → tier 2 NLP (score &lt; 1.0, 0 LLM calls)</li>
-     *   <li>Match paraphrase with preserved variables → tier 3 LLM (score 0.9, 1 LLM call)</li>
+     *   <li>Match paraphrase with preserved variables → tier 3 LLM (score = LLM confidence, 1 LLM call)</li>
      *   <li>Variation registered. Same pattern, different values → tier 1 regex (score 1.0, still 1 LLM call)</li>
      *   <li>Inflected form of the learned pattern → tier 2 NLP (still 1 LLM call)</li>
      *   <li>Second novel paraphrase → tier 3 LLM again (2 LLM calls total)</li>
@@ -923,8 +923,8 @@ class AdaptiveRegistryIntegrationTest {
                 .as("step 3: 'This design gets my approve' — tiers 1+2 fail, tier 3 LLM classifies")
                 .isInstanceOf(TemplateMatch.Matched.class);
             assertThat(((TemplateMatch.Matched) paraphrase1).score())
-                .as("step 3: score 0.9 = LLM classification (regex would be 1.0)")
-                .isEqualTo(0.9);
+                .as("step 3: LLM confidence 0.95 (regex would be 1.0)")
+                .isEqualTo(0.95);
             assertThat(llmCallCount.get())
                 .as("step 3: first LLM call of the scenario")
                 .isEqualTo(1);
@@ -941,7 +941,7 @@ class AdaptiveRegistryIntegrationTest {
                 .as("step 4: 'This architecture gets my reject' — learned pattern matches via regex")
                 .isInstanceOf(TemplateMatch.Matched.class);
             assertThat(((TemplateMatch.Matched) reuse).score())
-                .as("step 4: score 1.0 proves regex handled it (LLM would return 0.9)")
+                .as("step 4: score 1.0 proves regex handled it (LLM would return its confidence)")
                 .isEqualTo(1.0);
             assertThat(((TemplateMatch.Matched) reuse).fields())
                 .as("step 4: different variable values extracted correctly from learned pattern")
@@ -978,8 +978,8 @@ class AdaptiveRegistryIntegrationTest {
                 .as("step 6: 'My reject goes to proposal' — second novel structure, tier 3 fires")
                 .isInstanceOf(TemplateMatch.Matched.class);
             assertThat(((TemplateMatch.Matched) paraphrase2).score())
-                .as("step 6: score 0.9 = LLM classification again")
-                .isEqualTo(0.9);
+                .as("step 6: LLM confidence 0.92 for this paraphrase")
+                .isEqualTo(0.92);
             assertThat(llmCallCount.get())
                 .as("step 6: second LLM call — one per genuinely novel structure")
                 .isEqualTo(2);
