@@ -27,9 +27,8 @@ public class CompositionValidator {
                                       List<String> variations) {
         List<String> failures = new ArrayList<>();
 
-        checkNamespaceScope(candidate, failures);
+        checkComponentsRegistered(candidate, failures);
         checkCoherence(evaluation, failures);
-        checkAuthority(candidate, failures);
         checkCollisions(candidate, variations, failures);
 
         if (failures.isEmpty()) {
@@ -38,12 +37,13 @@ public class CompositionValidator {
         return ValidationResult.failure(failures);
     }
 
-    private void checkNamespaceScope(CompoundCandidate candidate, List<String> failures) {
+    private void checkComponentsRegistered(CompoundCandidate candidate, List<String> failures) {
         String ns = candidate.namespace();
         for (var comp : candidate.components()) {
             if (intentRegistry.resolve(comp.intentName(), ns).isEmpty()) {
-                failures.add("namespace: component '" + comp.intentName()
-                    + "' not found in namespace '" + ns + "'");
+                failures.add("component '" + comp.intentName()
+                    + "' not registered in namespace '" + ns
+                    + "' — must exist in IntentRegistry for both namespace scope and mechanical authority");
             }
         }
     }
@@ -52,16 +52,6 @@ public class CompositionValidator {
         if (evaluation.coherence() < minCoherence) {
             failures.add("coherence: " + evaluation.coherence()
                 + " below minimum " + minCoherence);
-        }
-    }
-
-    private void checkAuthority(CompoundCandidate candidate, List<String> failures) {
-        String ns = candidate.namespace();
-        for (var comp : candidate.components()) {
-            if (intentRegistry.resolve(comp.intentName(), ns).isEmpty()) {
-                failures.add("authority: component '" + comp.intentName()
-                    + "' has no mechanical authority in namespace '" + ns + "'");
-            }
         }
     }
 

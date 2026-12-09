@@ -46,7 +46,7 @@ class CompositionValidatorTest {
         var result = validator.validate(candidate("check-balance", "unknown-intent"), eval, List.of());
 
         assertThat(result.valid()).isFalse();
-        assertThat(result.failures()).anyMatch(f -> f.contains("namespace"));
+        assertThat(result.failures()).anyMatch(f -> f.contains("not registered"));
     }
 
     @Test

@@ -110,8 +110,10 @@ public class InMemoryCompositionGraphStore implements CompositionGraphStore {
 
     static String computeId(String namespace, String tenancyId,
                               List<ComponentRef> components, CompositionMode mode) {
+        var names = components.stream().map(ComponentRef::intentName);
+        if (mode == CompositionMode.UNORDERED) names = names.sorted();
         String raw = namespace + "|" + tenancyId + "|" + mode + "|" +
-            components.stream().map(ComponentRef::intentName).collect(Collectors.joining(","));
+            names.collect(Collectors.joining(","));
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256")
                 .digest(raw.getBytes(StandardCharsets.UTF_8));

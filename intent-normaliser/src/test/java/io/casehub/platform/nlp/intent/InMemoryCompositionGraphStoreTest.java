@@ -112,6 +112,22 @@ class InMemoryCompositionGraphStoreTest {
     }
 
     @Test
+    void unorderedModeProducesSameIdRegardlessOfComponentOrder() {
+        var forward = List.of(
+            new ComponentRef("check-balance", 0),
+            new ComponentRef("check-credit", 1));
+        var reversed = List.of(
+            new ComponentRef("check-credit", 0),
+            new ComponentRef("check-balance", 1));
+
+        String id1 = store.recordObservation("banking", "t1", forward, CompositionMode.UNORDERED);
+        String id2 = store.recordObservation("banking", "t1", reversed, CompositionMode.UNORDERED);
+
+        assertThat(id1).isEqualTo(id2);
+        assertThat(store.findCandidate(id1).get().scores().frequency()).isEqualTo(2);
+    }
+
+    @Test
     void updateScoresReplacesScores() {
         var components = List.of(
             new ComponentRef("a", 0),
