@@ -28,10 +28,13 @@ Promotion Pipeline (intent-normaliser)
   │
   │ 1. LLM semantic boundary determination
   │ 2. Variation generation (LLM + combinatorial)
-  │ 3. Validation (collision + namespace + parameter + coherence)
+  │ 3. Validation (collision + namespace + safety + coherence)
   │ 4. Approval gate (default: approval-required)
   ▼
-IntentRegistry.register() + VariationCorpus.register()
+Registration (three targets — all required)
+  ├─ IntentRegistry.register(promotedAtomicIntent)
+  ├─ VariationCorpus.register(intentName, generatedVariations)
+  └─ UnifiedTemplateRegistry.replaceOrRegister(expandedNamespace)
   │
   │ collapse promoted sub-trees in parent compounds
   ▼
@@ -53,6 +56,8 @@ interface IntentSessionReporter {
 
 Callers report ordered intent sessions after resolving each step via IntentNormaliser. The reporter is the observation channel — IntentNormaliser itself stays stateless (`resolve(text, namespace)` with no context parameter). Tenant context comes from CurrentPrincipal, consistent with platform convention.
 
+`NoOpIntentSessionReporter @DefaultBean` in `platform/` silently discards sessions when `intent-normaliser` is not on the classpath. Per ARC42STORIES §2: every SPI in `platform-api/` gets a `@DefaultBean` implementation in `platform/`.
+
 ### 3.2 ResolvedStep
 
 ```java
@@ -68,7 +73,7 @@ A single step in a reported session. Carries the resolved intent, the original u
 enum CompositionMode { SEQUENTIAL, UNORDERED }
 ```
 
-**SEQUENTIAL** — ordering is part of the intent's meaning. "Check balance then transfer" — the check must precede the transfer. Component intents form an ordered list; parameter flow between steps is semantically significant.
+**SEQUENTIAL** — ordering is part of the intent's meaning. "Check balance then transfer" — the check must precede the transfer. Component intents form an ordered list. Parameter composition between steps (whether parameters are disjoint, shared, or in conflict) is validated by the LLM during promotion (§5.4 step 3).
 
 **UNORDERED** — components are independent. "Check balance and check credit" — both are lookups, execution order doesn't matter. The compound's value is grouping, not sequencing.
 
@@ -87,7 +92,7 @@ record CompoundCandidate(String id, String namespace, String tenancyId,
                          Instant firstObserved, Instant lastObserved) {}
 ```
 
-A compound intent pattern observed in the composition graph. Created on the first observation, updated incrementally on subsequent observations. The id is a deterministic hash of (namespace, component names, mode) — same co-occurrence always maps to the same candidate.
+A compound intent pattern observed in the composition graph. Created on the first observation, updated incrementally on subsequent observations. The id is a deterministic hash of (namespace, tenancyId, component names, mode) — same co-occurrence within the same tenant always maps to the same candidate. Including tenancyId in the hash ensures tenant isolation: two tenants observing the same compound produce separate candidates with independent scores and promotion lifecycles.
 
 ### 4.2 ComponentRef
 
@@ -118,16 +123,28 @@ Two tiers of scoring:
 - **Frequency** — raw observation count
 - **Recency / decay** — time-weighted frequency; configurable half-life (default 30 days). `decayedFrequency = Σ frequency_i × e^(-λ × age_i)`
 - **Complexity** — inverse of component count. Simpler compounds (2 components) score higher than complex ones (5 components). `complexity = 1.0 / components.size()`
-- **Parameter compatibility** — how cleanly component parameters compose. High when parameters are disjoint or when sequential steps share parameter names (output of step N feeds input of step N+1). Low when parameter names conflict with different implied semantics.
+- **Parameter compatibility** — how cleanly component parameters compose. High when parameters are disjoint (no naming conflicts). Low when parameter names overlap — a name collision may indicate a genuine conflict (both steps expect different values for the same field) or a valid data dependency (step N's result feeds step N+1's input). The mechanical score uses name disjointness as a heuristic; the LLM evaluation (§5.3) resolves ambiguous cases semantically.
 
 **LLM-scored (on-demand)** — computed when mechanical composite score crosses the evaluation threshold (`casehub.intent.composition.evaluation-threshold`, default 0.5):
 - **Coherence** — can this compound be expressed naturally as a single utterance? LLM-scored 0.0–1.0. "Check balance then transfer" → high. "Check balance then set notification preferences" → low.
 - **Distinctiveness** — does this compound express something meaningfully different from its components used separately? LLM-scored 0.0–1.0. High for compounds where the combination creates emergent meaning; low for incidental co-occurrence.
 
 **Post-promotion feedback:**
-- **Confirmation rate** — once promoted, how often do users confirm the promoted intent? Fed back from IntentFeedback.confirm().
+- **Confirmation rate** — once promoted, how often do users confirm the promoted intent? Fed back via the promoted intent source registry (§5.7), which observes `IntentFeedback.confirm()` calls for promoted intents and links them to their source CompoundCandidate.
 
 LLM scores are cached with a configurable TTL (default 7 days). The composite score weights all available dimensions; null LLM dimensions are excluded from the weighted average rather than treated as zero.
+
+**Default composite score weights** (configurable via `casehub.intent.composition.weights.*`):
+
+| Dimension | Weight | Rationale |
+|-----------|--------|-----------|
+| decayedFrequency | 0.30 | Recurrent usage is the primary promotion signal |
+| complexity | 0.10 | Simpler compounds are safer to promote |
+| parameterCompatibility | 0.15 | Clean parameter composition reduces runtime risk |
+| coherence (LLM) | 0.25 | Must sound natural as a single utterance |
+| distinctiveness (LLM) | 0.20 | Compound must add meaning beyond its parts |
+
+Weights are normalised across available dimensions — when LLM dimensions are null, the mechanical weights are scaled proportionally to sum to 1.0.
 
 ### 4.4 CandidateState
 
@@ -142,13 +159,28 @@ enum CandidateState {
 }
 ```
 
+**State transitions:**
+
+| From | To | Trigger | Reversible? |
+|------|----|---------|-------------|
+| ACTIVE | EVALUATING | Mechanical composite score crosses `evaluation-threshold` | Yes |
+| EVALUATING | ACTIVE | LLM scores return below `promotion-threshold` | Yes |
+| EVALUATING | PROMOTABLE | Composite score (with LLM dims) exceeds `promotion-threshold` | Yes |
+| PROMOTABLE | ACTIVE | Composite score decays below `promotion-threshold` during scheduled decay | Yes |
+| PROMOTABLE | PROMOTED | Human approves or auto-promote enabled | No |
+| PROMOTABLE | REJECTED | Human explicitly rejects | No |
+| ACTIVE | ARCHIVED | Composite score decays below `archival-threshold` | Yes |
+| ARCHIVED | ACTIVE | New observations push composite score above `archival-threshold` | Yes |
+
+PROMOTED and REJECTED are terminal states. A rejected candidate cannot be reconsidered — if the same compound pattern should be evaluated again, the human must reset the state via admin tooling (not part of this design).
+
 ### 4.5 CompositionGraphStore
 
 ```java
 interface CompositionGraphStore {
 
-    void recordObservation(String namespace, String tenancyId,
-                           List<ComponentRef> components, CompositionMode mode);
+    String recordObservation(String namespace, String tenancyId,
+                             List<ComponentRef> components, CompositionMode mode);
 
     Optional<CompoundCandidate> findCandidate(String id);
 
@@ -166,7 +198,7 @@ interface CompositionGraphStore {
 }
 ```
 
-The persistence SPI for the composition graph. `findByComponent` is the reverse index — given an atomic intent, find all compounds it appears in. This is what enables shared sub-sequence statistics.
+The persistence SPI for the composition graph. `recordObservation` returns the candidate id (created or existing) so the caller can pass it directly to the scorer without recomputing the hash. `findByComponent` is the reverse index — given an atomic intent, find all compounds it appears in. This is what enables shared component analysis.
 
 ### 4.6 CompoundCandidateStats
 
@@ -194,9 +226,9 @@ class CompositionObserver implements IntentSessionReporter {
                        CompositionMode mode) {
         String tenancyId = currentPrincipal.tenancyId();
         List<ComponentRef> components = toComponentRefs(steps);
-        graphStore.recordObservation(namespace, tenancyId, components, mode);
-        mechanicalScorer.updateScores(namespace, tenancyId, components, mode);
-        evaluationTrigger.checkThreshold(namespace, tenancyId, components);
+        String candidateId = graphStore.recordObservation(namespace, tenancyId, components, mode);
+        mechanicalScorer.updateScores(candidateId);
+        evaluationTrigger.checkThreshold(candidateId);
     }
 }
 ```
@@ -256,29 +288,48 @@ Triggered when a candidate enters PROMOTABLE state (scores exceed promotion thre
    │   └─ UNORDERED: "and", "plus", "also", "as well as"
    └─ Collision-filter all generated variations
    
-3. Validation (all four must pass)
+3. Validation (all six must pass)
    ├─ Collision detection: CollisionDetector.detect() on all variations
    ├─ Namespace scope: all components in same namespace
-   ├─ Parameter safety: LLM evaluates semantic parameter conflicts
-   └─ Coherence gate: LLM coherence score ≥ minimum threshold (default 0.7)
+   ├─ Parameter safety: LLM evaluates semantic parameter conflicts and
+   │   dependency wiring (result of step A feeds parameter of step B)
+   ├─ Coherence gate: LLM coherence score ≥ minimum threshold (default 0.7)
+   ├─ Authority check: the mechanical tier has execution authority for every
+   │   component intent (all components are PROMOTED or manually registered;
+   │   none are LLM-only unresolved intents)
+   └─ Boundedness check: LLM evaluates whether the composition creates
+       unbounded side effects ("transfer all then close account" is unbounded;
+       "transfer £50 then notify" is bounded)
    
 4. Approval gate
-   ├─ Default: queue for human approval
+   ├─ Default: queue for human approval (cross-tenant impact — see §7)
    ├─ Config: casehub.intent.composition.auto-promote.<namespace>=true
    └─ If approval-required: candidate stays PROMOTABLE until approved
    
-5. Registration
+5. Registration (three targets — all required)
    ├─ IntentRegistry.register(promotedAtomicIntent)
    ├─ VariationCorpus.register(intentName, generatedVariations)
+   ├─ Build TemplateDefinition with generated variations as patterns,
+   │   add to target TemplateNamespace, register via
+   │   UnifiedTemplateRegistry.replaceOrRegister(expandedNamespace)
+   ├─ Record promoted intent source in PromotedIntentSourceRegistry (§5.7)
    └─ CandidateState → PROMOTED
    
 6. Cascade collapse
    ├─ Find parent compounds containing promoted components (reverse index)
    ├─ Replace sub-sequence with promoted intent reference
-   ├─ Re-validate each modified parent (re-enters step 3)
+   ├─ Create a NEW candidate with the collapsed component list,
+   │   inheriting the predecessor's observation count (not scores —
+   │   the composition is semantically different after collapse)
+   ├─ Record lineage in composition_promotion_history
+   │   (predecessor_id → successor_id)
+   ├─ Archive the original parent candidate
+   ├─ Re-validate each new candidate (re-enters step 3)
    ├─ Cascade depth limit: configurable, default 3
    └─ Dry-run mode: show effects before committing
 ```
+
+The validation checks align with the epic's (#1052) four safety boundary conditions: unambiguous dependency wiring (parameter safety), bounded composition (boundedness check), no unvalidated parameters (parameter safety), and mechanical authority for every step (authority check).
 
 ### 5.5 Decay and Eviction
 
@@ -290,13 +341,31 @@ A scheduled process (`@Scheduled`, configurable interval, default daily):
 4. Enforce per-namespace cardinality limit (configurable, default 1000 active candidates) — lowest-scoring candidates are archived first
 5. Archived candidates are not deleted — they retain their observation history and can be reactivated if new observations push their scores above the archival threshold
 
-### 5.6 Shared Sub-Sequence Analysis
+### 5.6 Shared Component Analysis
 
 The reverse index (`findByComponent`) enables corpus-wide analysis without a separate data structure:
 
 - **Component hub score** — `componentFrequency` in CompoundCandidateStats. High values indicate common preparatory/concluding steps.
-- **Shared sub-sequences** — two candidates sharing a suffix (e.g., both ending with `→ notify`) are detected by intersecting the compound sets from `findByComponent("notify", ...)`.
-- **Sub-tree promotion priority** — when a shared sub-sequence appears in multiple candidates, it may be more valuable to promote the sub-sequence first (as a smaller, higher-quality atom) before attempting the larger compounds. The scoring model naturally favours this: smaller compounds have higher complexity scores and shared sub-sequences have higher effective frequency.
+- **Shared component detection** — two candidates containing the same component (e.g., both containing `notify`) are detected by intersecting the compound sets from `findByComponent("notify", ...)`. This finds candidates with shared membership, not shared ordered sub-sequences — identifying common suffixes or prefixes requires comparing the ordered component lists of the matched candidates.
+- **Promotion priority heuristic** — when a component appears in many candidates (high hub score), it may be more valuable to promote smaller compounds containing it first (as higher-quality atoms) before attempting larger compounds. The scoring model naturally favours this: smaller compounds have higher complexity scores and high-hub components have higher effective frequency across candidates.
+
+### 5.7 Post-Promotion Feedback Loop
+
+After promotion, the promoted compound becomes an ordinary AtomicIntent. `IntentFeedback.confirm()` sees just an intent name — there is no inherent link back to the CompoundCandidate.
+
+```java
+@ApplicationScoped
+class PromotedIntentSourceRegistry {
+
+    void recordSource(String promotedIntentName, String namespace, String candidateId);
+
+    Optional<String> candidateIdFor(String intentName, String namespace);
+}
+```
+
+The composition pipeline registers each promoted intent's source candidate at promotion time (§5.4 step 5). An observer on `IntentFeedback.confirm()` checks whether the confirmed intent has a source candidate and, if so, updates the candidate's `confirmationRate` in the composition graph.
+
+Persistence: the mapping is stored in `composition_promoted_intent_source` (§6.2). The table is small (one row per promoted intent) and append-only after promotion.
 
 ## 6. Persistence
 
@@ -310,9 +379,10 @@ The reverse index (`findByComponent`) enables corpus-wide analysis without a sep
 
 - `composition_candidate` — id, namespace, tenancy_id, mode, state, scores (JSONB), first_observed, last_observed
 - `composition_component` — candidate_id (FK), intent_name, position
-- `composition_promotion_history` — id, candidate_id, promoted_intent_name, promoted_at, promoted_by (actor or "auto"), reshaped (boolean)
+- `composition_promotion_history` — id, candidate_id, promoted_intent_name, promoted_at, promoted_by (actor or "auto"), reshaped (boolean), predecessor_id (nullable — for cascade-collapsed candidates)
+- `composition_promoted_intent_source` — promoted_intent_name, namespace, candidate_id (FK) — maps promoted intents back to their source candidate for confirmation rate feedback (§5.7)
 
-Indexes on (namespace, tenancy_id, state) and (intent_name, namespace, tenancy_id) for the reverse lookup.
+Indexes on (namespace, tenancy_id, state) and (intent_name, namespace, tenancy_id) for the reverse lookup. Unique index on (promoted_intent_name, namespace) in `composition_promoted_intent_source`.
 
 ### 6.3 Mutual Exclusivity
 
@@ -320,13 +390,21 @@ Same pattern as other platform persistence modules. Do NOT combine in-memory and
 
 ## 7. Multi-Tenancy
 
-Unconditional tenant isolation throughout:
+Tenant isolation is unconditional for the **observation and scoring pipeline**:
 
 - `IntentSessionReporter.reportSession()` resolves tenancy from `CurrentPrincipal.tenancyId()`
 - All graph store operations are scoped to a single tenant
-- Candidates, scores, and promotions are per-tenant
-- One tenant's compound patterns never affect another tenant's intent namespace
+- Candidates, scores, and promotion decisions are per-tenant
 - The reverse index (findByComponent) is tenant-scoped
+- Two tenants observing the same compound produce separate candidates (tenancyId is part of the candidate id hash — §4.1)
+
+The **registration targets** are namespace-global, not tenant-scoped — by design:
+
+- `IntentRegistry` indexes intents by (name, namespace) — intents are semantic concepts shared across tenants
+- `VariationCorpus` indexes phrasings by canonical name — linguistic patterns are tenant-agnostic
+- `UnifiedTemplateRegistry` indexes templates by namespace — the matching cascade is shared
+
+This means that when tenant A's compound is promoted, the resulting AtomicIntent becomes matchable for ALL tenants in that namespace. This is intentional: a "check-balance-then-transfer" intent is semantically identical regardless of which tenant's users first triggered enough observations. The approval gate (§5.4 step 4, default: approval-required) is the safety net — promotion is a namespace-level decision with cross-tenant impact, so it defaults to human approval rather than auto-promote.
 
 ## 8. LLM Unavailability
 
@@ -356,6 +434,11 @@ The pipeline never makes a promotion decision without an LLM — it defers, neve
 | `casehub.intent.composition.cascade-depth-limit` | `3` | Maximum cascade depth on sub-tree collapse |
 | `casehub.intent.composition.llm-score-ttl-days` | `7` | Cache TTL for LLM-scored dimensions |
 | `casehub.intent.composition.decay-interval` | `24h` | Interval for the scheduled decay/eviction pass |
+| `casehub.intent.composition.weights.decayed-frequency` | `0.30` | Composite score weight for decayed frequency |
+| `casehub.intent.composition.weights.complexity` | `0.10` | Composite score weight for complexity |
+| `casehub.intent.composition.weights.parameter-compatibility` | `0.15` | Composite score weight for parameter compatibility |
+| `casehub.intent.composition.weights.coherence` | `0.25` | Composite score weight for LLM coherence |
+| `casehub.intent.composition.weights.distinctiveness` | `0.20` | Composite score weight for LLM distinctiveness |
 
 ## 10. What Stays Where It Is
 
@@ -368,13 +451,17 @@ The pipeline never makes a promotion decision without an LLM — it defers, neve
 | `VariationCorpus` / `VariationCorpusRegistry` | Promoted intents register variations through the existing SPI |
 | `CorpusVariationGenerator` / `LlmVariationSeeder` | Design-time variation generation — composition adds runtime generation |
 
+**Caller contract for promoted intents:** After promotion, promoted intents are matchable via `IntentNormaliser.resolve()` only when the caller submits the FULL compound utterance. Callers that split compound utterances before resolving will match individual components, not the promoted compound. The Phase 4 integration (§11) must establish the following caller pattern: submit the full utterance to `IntentNormaliser.resolve()` first; if the result is `Unresolved` or `OutOfScope`, then split and resolve components individually. This "try compound first, then split" strategy is the mechanism by which promoted intents produce value.
+
 ## 11. Not In Scope
 
-**Cross-repo integration (Phase 4):** Wiring IntentSessionReporter into life, agency, and governance. The SPI is designed here; the callers are wired in Phase 4.
+**Cross-repo integration (Phase 4):** Wiring IntentSessionReporter into life, agency, and governance. The SPI is designed here; the callers are wired in Phase 4. The caller contract for promoted intents (§10) must be established during Phase 4 integration.
 
-**Corpus-wide co-occurrence:** Session-scoped observation may miss patterns that span users/sessions but correlate at the namespace level. Corpus-wide statistical co-occurrence (PMI, log-likelihood ratio) is a future extension, not Phase 3.
+**Corpus-wide co-occurrence (platform#1091):** Session-scoped observation may miss patterns that span users/sessions but correlate at the namespace level. Corpus-wide statistical co-occurrence (PMI, log-likelihood ratio) is a future extension, not Phase 3.
 
-**Conditional dependencies:** "Transfer if balance sufficient" — a conditional relationship between components. The current model (SEQUENTIAL, UNORDERED) can be extended with composition annotations without redesigning the data model.
+**Conditional dependencies (platform#1092):** "Transfer if balance sufficient" — a conditional relationship between components. The current model (SEQUENTIAL, UNORDERED) can be extended with composition annotations without redesigning the data model.
+
+**Design decision — session reporting vs co-occurrence mining:** This design uses explicit session reporting (callers report ordered intent sessions) rather than automatic co-occurrence mining from IntentNormaliser usage logs. Session reporting is preferred because: (1) it captures ordering and mode (SEQUENTIAL vs UNORDERED), which usage logs do not; (2) it makes the observation channel explicit and auditable; (3) it avoids mining noise from temporally adjacent but semantically unrelated resolve() calls. Automatic co-occurrence mining (CloSpan/BIDE sequence mining) is deferred to platform#1091 as a complementary observation source.
 
 ## 12. Implementation Issues
 
@@ -389,7 +476,7 @@ Dependency order: #1083 (design) → #1084 (observation) → {#1085, #1086} (val
 
 ## References
 
-- D1–D14 in `specs/issue-1083-design-composition-promotion/decisions.md`
+- D1–D14 in `docs/specs/issue-1052-normalisation-engine/decisions.md`
 - Phase 1–2 spec: `docs/specs/issue-1052-normalisation-engine/2026-12-08-intent-normaliser-design.md`
 - `IntentNormaliser.java`, `IntentResolution.java`, `AtomicIntent.java` — existing SPI types
 - `TemplateBackedIntentNormaliser.java`, `AutoPromotingIntentNormaliser.java` — existing implementation
