@@ -6,19 +6,30 @@ import io.casehub.platform.api.nlp.IntentRegistry;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.*;
+import java.util.LinkedHashMap;
 import static org.assertj.core.api.Assertions.*;
 
 class CompositionValidatorTest {
 
+    private static final CompositionEvaluator.LlmInvoker SAFE_LLM = (sys, usr, timeout) -> {
+        if (sys.contains("parameter")) return "{\"safe\": true, \"reason\": \"compatible\"}";
+        return "{\"bounded\": true, \"reason\": \"bounded\"}";
+    };
+
     private static IntentRegistry registryWith(String... intents) {
-        Set<String> known = Set.of(intents);
+        Map<String, Set<String>> paramMap = new LinkedHashMap<>();
+        for (String intent : intents) paramMap.put(intent, Set.of());
+        return registryWithParams(paramMap);
+    }
+
+    private static IntentRegistry registryWithParams(Map<String, Set<String>> intentParams) {
         return new IntentRegistry() {
             @Override
             public void register(AtomicIntent intent) {}
             @Override
             public Optional<AtomicIntent> resolve(String name, String namespace) {
-                return known.contains(name)
-                    ? Optional.of(new AtomicIntent(name, namespace, Set.of()))
+                return intentParams.containsKey(name)
+                    ? Optional.of(new AtomicIntent(name, namespace, intentParams.get(name)))
                     : Optional.empty();
             }
             @Override
@@ -40,7 +51,7 @@ class CompositionValidatorTest {
     void unknownComponentFailsNamespaceAndAuthorityChecks() {
         var validator = new CompositionValidator(
             registryWith("check-balance"),
-            new StubTemplateRegistry(), 0.7);
+            new StubTemplateRegistry(), 0.7, SAFE_LLM);
 
         var eval = new CompoundEvaluation(0.9, 0.8, "test", List.of());
         var result = validator.validate(candidate("check-balance", "unknown-intent"), eval, List.of());
@@ -53,7 +64,7 @@ class CompositionValidatorTest {
     void lowCoherenceFailsValidation() {
         var validator = new CompositionValidator(
             registryWith("check-balance", "transfer"),
-            new StubTemplateRegistry(), 0.7);
+            new StubTemplateRegistry(), 0.7, SAFE_LLM);
 
         var eval = new CompoundEvaluation(0.3, 0.8, "test", List.of());
         var result = validator.validate(candidate("check-balance", "transfer"), eval, List.of());
@@ -66,7 +77,7 @@ class CompositionValidatorTest {
     void validCandidatePassesAllChecks() {
         var validator = new CompositionValidator(
             registryWith("check-balance", "transfer"),
-            new StubTemplateRegistry(), 0.7);
+            new StubTemplateRegistry(), 0.7, SAFE_LLM);
 
         var eval = new CompoundEvaluation(0.9, 0.8, "check-and-transfer",
             List.of("check-balance", "transfer"));
@@ -81,11 +92,91 @@ class CompositionValidatorTest {
     void allComponentsKnownPasses() {
         var validator = new CompositionValidator(
             registryWith("a", "b", "c"),
-            new StubTemplateRegistry(), 0.0);
+            new StubTemplateRegistry(), 0.0, SAFE_LLM);
 
         var eval = new CompoundEvaluation(0.5, 0.5, "abc", List.of());
         var result = validator.validate(candidate("a", "b", "c"), eval, List.of());
 
         assertThat(result.valid()).isTrue();
+    }
+
+    @Test
+    void conflictingParametersFailsParameterSafety() {
+        CompositionEvaluator.LlmInvoker stubLlm = (sys, usr, timeout) -> {
+            if (sys.contains("parameter"))
+                return "{\"safe\": false, \"reason\": \"parameter 'amount' has conflicting semantics\"}";
+            return "{\"bounded\": true, \"reason\": \"bounded\"}";
+        };
+        var validator = new CompositionValidator(
+            registryWithParams(Map.of(
+                "check-balance", Set.of("accountId"),
+                "transfer", Set.of("accountId", "amount"))),
+            new StubTemplateRegistry(), 0.7, stubLlm);
+
+        var eval = new CompoundEvaluation(0.9, 0.8, "check-and-transfer", List.of());
+        var result = validator.validate(candidate("check-balance", "transfer"), eval, List.of());
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.failures()).anyMatch(f -> f.contains("parameter"));
+    }
+
+    @Test
+    void unboundedCompositionFailsBoundednessCheck() {
+        CompositionEvaluator.LlmInvoker stubLlm = (sys, usr, timeout) -> {
+            if (sys.contains("parameter"))
+                return "{\"safe\": true, \"reason\": \"ok\"}";
+            return "{\"bounded\": false, \"reason\": \"transfers all funds with no limit\"}";
+        };
+        var validator = new CompositionValidator(
+            registryWith("transfer-all", "close-account"),
+            new StubTemplateRegistry(), 0.7, stubLlm);
+
+        var eval = new CompoundEvaluation(0.9, 0.8, "transfer-and-close", List.of());
+        var result = validator.validate(candidate("transfer-all", "close-account"), eval, List.of());
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.failures()).anyMatch(f -> f.contains("boundedness"));
+    }
+
+    @Test
+    void nullLlmInvokerFailsLlmChecks() {
+        var validator = new CompositionValidator(
+            registryWith("check-balance", "transfer"),
+            new StubTemplateRegistry(), 0.7, null);
+
+        var eval = new CompoundEvaluation(0.9, 0.8, "check-and-transfer", List.of());
+        var result = validator.validate(candidate("check-balance", "transfer"), eval, List.of());
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.failures()).anyMatch(f -> f.contains("LLM unavailable"));
+    }
+
+    @Test
+    void malformedLlmResponseProducesFailure() {
+        CompositionEvaluator.LlmInvoker brokenLlm = (sys, usr, timeout) -> "not json at all";
+        var validator = new CompositionValidator(
+            registryWith("a", "b"),
+            new StubTemplateRegistry(), 0.0, brokenLlm);
+
+        var eval = new CompoundEvaluation(0.5, 0.5, "ab", List.of());
+        var result = validator.validate(candidate("a", "b"), eval, List.of());
+
+        assertThat(result.valid()).isFalse();
+        assertThat(result.failures()).anyMatch(f -> f.contains("failed to parse"));
+    }
+
+    @Test
+    void allChecksPassWithCompatibleLlmResponses() {
+        var validator = new CompositionValidator(
+            registryWithParams(Map.of(
+                "check-balance", Set.of("accountId"),
+                "transfer", Set.of("toAccountId", "amount"))),
+            new StubTemplateRegistry(), 0.7, SAFE_LLM);
+
+        var eval = new CompoundEvaluation(0.9, 0.8, "check-and-transfer", List.of());
+        var result = validator.validate(candidate("check-balance", "transfer"), eval, List.of());
+
+        assertThat(result.valid()).isTrue();
+        assertThat(result.failures()).isEmpty();
     }
 }
