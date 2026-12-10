@@ -2,13 +2,53 @@ package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.CompositionMode;
 import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import static org.assertj.core.api.Assertions.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class VariationGeneratorTest {
 
     private final VariationGenerator generator = new VariationGenerator();
+
+    @Test
+    void llmGenerateReturnsVariations() {
+        CompositionEvaluator.LlmInvoker stubLlm = (sys, usr, timeout) ->
+                                                          "[\"check my balance and transfer\", \"balance check then transfer\"]";
+        var gen = new VariationGenerator(stubLlm);
+
+        var candidate = testCandidate("check-balance", "transfer");
+        var result    = gen.llmGenerate(candidate, "check-and-transfer");
+
+        assertThat(result).containsExactly("check my balance and transfer", "balance check then transfer");
+    }
+
+    @Test
+    void llmGenerateReturnsEmptyWhenNoLlm() {
+        var gen       = new VariationGenerator(null);
+        var candidate = testCandidate("a", "b");
+        assertThat(gen.llmGenerate(candidate, "ab")).isEmpty();
+    }
+
+    @Test
+    void llmGenerateReturnsEmptyOnMalformedResponse() {
+        CompositionEvaluator.LlmInvoker broken    = (sys, usr, timeout) -> "not json";
+        var                             gen       = new VariationGenerator(broken);
+        var                             candidate = testCandidate("a", "b");
+        assertThat(gen.llmGenerate(candidate, "ab")).isEmpty();
+    }
+
+    private static CompoundCandidate testCandidate(String... names) {
+        var components = new ArrayList<ComponentRef>();
+        for (int i = 0; i < names.length; i++) {components.add(new ComponentRef(names[i], i));}
+        return new CompoundCandidate("id-1", "banking", "t1", components,
+                                     CompositionMode.SEQUENTIAL, CandidateScores.initial(names.length, Instant.now()),
+                                     CandidateState.PROMOTABLE, 0, Instant.now(), Instant.now());
+    }
+
 
     @Test
     void sequentialModeUsesSequentialConnectors() {
