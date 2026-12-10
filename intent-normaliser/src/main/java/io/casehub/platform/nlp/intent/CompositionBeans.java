@@ -56,6 +56,67 @@ public class CompositionBeans {
         return new CompositionObserver(graphStore, currentPrincipal::tenancyId);
     }
 
+    @Produces
+    @ApplicationScoped
+    VariationGenerator variationGenerator(Instance<AgentProvider> agentProviderInstance) {
+        return new VariationGenerator(resolveLlmInvoker(agentProviderInstance));
+    }
+
+    @Produces
+    @ApplicationScoped
+    CascadeCollapser cascadeCollapser(
+            CompositionGraphStore graphStore,
+            @ConfigProperty(name = "casehub.intent.composition.cascade-depth-limit",
+                            defaultValue = "3") int depthLimit) {
+        return new CascadeCollapser(graphStore, depthLimit);
+    }
+
+    @Produces
+    @ApplicationScoped
+    PromotedIntentSourceRegistry promotedIntentSourceRegistry() {
+        return new PromotedIntentSourceRegistry();
+    }
+
+    @Produces
+    @ApplicationScoped
+    PromotionPipeline promotionPipeline(
+            CompositionGraphStore graphStore,
+            CompositionEvaluator evaluator,
+            VariationGenerator variationGenerator,
+            CompositionValidator validator,
+            IntentRegistry intentRegistry,
+            Instance<io.casehub.platform.api.nlp.VariationCorpus> variationCorpusInstance,
+            PromotedIntentSourceRegistry sourceRegistry,
+            CascadeCollapser cascadeCollapser) {
+        io.casehub.platform.api.nlp.VariationCorpus corpus = variationCorpusInstance.isUnsatisfied()
+                                                             ? new NoOpVariationCorpus() : variationCorpusInstance.get();
+        return new PromotionPipeline(graphStore, evaluator, variationGenerator,
+                                     validator, intentRegistry, corpus, sourceRegistry, cascadeCollapser);
+    }
+
+    @Produces
+    @ApplicationScoped
+    CompositionPromotionService compositionPromotionService(
+            CompositionGraphStore graphStore,
+            PromotionPipeline pipeline) {
+        return new CompositionPromotionService(graphStore, pipeline);
+    }
+
+    private static class NoOpVariationCorpus implements io.casehub.platform.api.nlp.VariationCorpus {
+        @Override
+        public java.util.Optional<String> lookup(String s)      {return java.util.Optional.empty();}
+
+        @Override
+        public void register(String c, java.util.Set<String> v) {}
+
+        @Override
+        public java.util.Set<String> variationsOf(String c)     {return java.util.Set.of();}
+
+        @Override
+        public int size()                                       {return 0;}
+    }
+
+
     static CompositionValidator createValidator(IntentRegistry intentRegistry,
                                                  UnifiedTemplateRegistry templateRegistry,
                                                  double minCoherence,
