@@ -1,5 +1,7 @@
 package io.casehub.platform.nlp.intent;
 
+import io.casehub.platform.api.nlp.CalibrationState;
+import io.casehub.platform.api.nlp.CalibrationStore;
 import io.casehub.platform.api.nlp.ConfidenceScore;
 import io.casehub.platform.api.nlp.IntentResolution;
 import io.casehub.template.registry.CandidateOutcome;
@@ -22,7 +24,7 @@ class TemplateBackedIntentNormaliserTest {
     @BeforeEach
     void setUp() {
         registry = new StubTemplateRegistry();
-        normaliser = new TemplateBackedIntentNormaliser(registry);
+        normaliser = new TemplateBackedIntentNormaliser(registry, new InMemoryCalibrationStore());
     }
 
     @Test
@@ -138,7 +140,7 @@ class TemplateBackedIntentNormaliserTest {
 
     @Test
     void customAmbiguityMarginControlsCompetingThreshold() {
-        var tightNormaliser = new TemplateBackedIntentNormaliser(registry, 0.02, 0.95, 0.80);
+        var tightNormaliser = new TemplateBackedIntentNormaliser(registry, 0.02, new InMemoryCalibrationStore());
 
         var matched = new TemplateMatch.Matched(
                 "banking", "transfer-funds", 0,
@@ -152,6 +154,34 @@ class TemplateBackedIntentNormaliserTest {
 
         assertThat(result).isInstanceOf(IntentResolution.Resolved.class);
     }
+
+    @Test
+    void usesCalibrationStoreThresholds() {
+        CalibrationStore store = new CalibrationStore() {
+            @Override
+            public void recordOutcome(String ns, ConfidenceScore.ConfidenceBand band, boolean correct) {}
+
+            @Override
+            public CalibrationState current(String namespace) {
+                return new CalibrationState(0.99, 0.90);
+            }
+        };
+        var calibratedNormaliser = new TemplateBackedIntentNormaliser(registry, store);
+
+        var matched = new TemplateMatch.Matched(
+                "banking", "check-balance", 0,
+                Map.of("accountId", "12345"), 0.96, 1L);
+        var candidate = candidateTrace("banking", "check-balance", 0.96, CandidateOutcome.MATCHED);
+        var trace     = new MatchTrace(List.of(candidate), "check-balance", 0.96);
+        registry.willReturn(matched, trace);
+
+        IntentResolution result = calibratedNormaliser.resolve("check my balance for 12345", "banking");
+
+        assertThat(result).isInstanceOf(IntentResolution.Resolved.class);
+        var resolved = (IntentResolution.Resolved) result;
+        assertThat(resolved.confidence().band()).isEqualTo(ConfidenceScore.ConfidenceBand.CONFIRM);
+    }
+
 
     private static CandidateTrace candidateTrace(final String namespace,
                                                   final String templateName,
