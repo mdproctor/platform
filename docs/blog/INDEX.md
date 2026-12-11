@@ -33,3 +33,4 @@
 | [2026-12-09-mdp01-learning-loop.md](2026-12-09-mdp01-learning-loop.md) | 2026-12-09 | Teaching the IntentNormaliser to learn from confirmed resolutions — feedback SPI, auto-promotion decorator, and collision detection |
 | [2026-12-09-mdp02-nli-prefilter.md](2026-12-09-mdp02-nli-prefilter.md) | 2026-12-09 | Replacing keyword affinity pre-filter with NLI entailment scoring in AdaptiveTemplateRegistry |
 | [2026-12-09-mdp03-closing-the-foundation.md](2026-12-09-mdp03-closing-the-foundation.md) | 2026-12-09 | Final Phase 1-2 migrations: ConfidenceScore band checks replace hardcoded thresholds, VariationCorpus SPI replaces internal VariationStore |
+| [2026-12-11-mdp07-reflex-implementation.md](2026-12-11-mdp07-reflex-implementation.md) | 2026-12-11 | Foundation implementation for Agent Reflex across platform, qhorus, and life — 8 tasks landed |
