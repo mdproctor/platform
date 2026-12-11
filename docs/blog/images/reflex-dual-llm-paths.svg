@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto-start-auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+  </defs>
+
+  <text x="340" y="25" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">Platform's Two LLM Abstraction Layers</text>
+
+  <!-- RouterBeans -->
+  <rect x="230" y="45" width="220" height="45" rx="6" fill="#fff3e0" stroke="#ff6f00" stroke-width="2"/>
+  <text x="340" y="65" text-anchor="middle" font-weight="bold" fill="#e65100">RouterBeans (CDI)</text>
+  <text x="340" y="80" text-anchor="middle" font-size="10" fill="#888">produces both from same backends</text>
+
+  <!-- Two branches -->
+  <!-- AgentProvider branch -->
+  <line x1="280" y1="90" x2="170" y2="120" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="50" y="120" width="240" height="50" rx="6" fill="#e8f0fe" stroke="#4285f4" stroke-width="2"/>
+  <text x="170" y="143" text-anchor="middle" font-weight="bold" fill="#1a73e8">AgentProvider</text>
+  <text x="170" y="158" text-anchor="middle" font-size="10" fill="#555">invoke() → Multi&lt;AgentEvent&gt;</text>
+
+  <!-- ChatModel branch -->
+  <line x1="400" y1="90" x2="510" y2="120" stroke="#555" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="390" y="120" width="240" height="50" rx="6" fill="#fce4ec" stroke="#c62828" stroke-width="2"/>
+  <text x="510" y="143" text-anchor="middle" font-weight="bold" fill="#c62828">ChatModel</text>
+  <text x="510" y="158" text-anchor="middle" font-size="10" fill="#555">chat() → ChatResponse</text>
+
+  <!-- Consumers -->
+  <!-- AgentProvider consumers -->
+  <line x1="100" y1="170" x2="100" y2="195" stroke="#555" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="100" y="212" text-anchor="middle" font-size="11" fill="#555">Speech pipeline</text>
+  <line x1="170" y1="170" x2="170" y2="195" stroke="#555" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="170" y="212" text-anchor="middle" font-size="11" fill="#555">Life Avatar</text>
+  <line x1="240" y1="170" x2="240" y2="195" stroke="#555" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="240" y="212" text-anchor="middle" font-size="11" fill="#555">Agency internal</text>
+
+  <!-- ChatModel consumers -->
+  <line x1="460" y1="170" x2="460" y2="195" stroke="#555" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="460" y="212" text-anchor="middle" font-size="11" fill="#555">ToolUseLoop</text>
+  <line x1="560" y1="170" x2="560" y2="195" stroke="#555" stroke-width="1" marker-end="url(#arr)"/>
+  <text x="560" y="212" text-anchor="middle" font-size="11" fill="#555">NLP components</text>
+
+  <!-- Reflex coverage -->
+  <rect x="370" y="240" width="280" height="40" rx="4" fill="#e6f4ea" stroke="#34a853" stroke-width="1.5"/>
+  <text x="510" y="264" text-anchor="middle" font-size="12" fill="#137333">ReflexChatModel ✓ covers this path</text>
+
+  <rect x="30" y="240" width="280" height="40" rx="4" fill="#fce8e6" stroke="#c62828" stroke-width="1.5"/>
+  <text x="170" y="258" text-anchor="middle" font-size="12" fill="#c62828">No reflex coverage ✗</text>
+  <text x="170" y="272" text-anchor="middle" font-size="10" fill="#c62828">→ needs ReflexAgentProvider</text>
+
+  <!-- Bottom note -->
+  <text x="340" y="320" text-anchor="middle" font-size="11" fill="#666">Agency has zero langchain4j code — uses AgentProvider exclusively</text>
+</svg>

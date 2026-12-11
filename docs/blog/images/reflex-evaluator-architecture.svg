@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto-start-auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="30" text-anchor="middle" font-size="16" font-weight="bold" fill="#222">ReflexEvaluator — Transport-Agnostic Core</text>
+
+  <!-- Center: ReflexEvaluator box -->
+  <rect x="240" y="140" width="240" height="80" rx="8" fill="#e8f0fe" stroke="#4285f4" stroke-width="2"/>
+  <text x="360" y="170" text-anchor="middle" font-weight="bold" fill="#1a73e8">ReflexEvaluator</text>
+  <text x="360" y="190" text-anchor="middle" font-size="11" fill="#555">evaluate(text, namespaces)</text>
+  <text x="360" y="205" text-anchor="middle" font-size="11" fill="#555">→ ReflexDecision</text>
+
+  <!-- Input: IntentNormaliser -->
+  <rect x="20" y="155" width="170" height="50" rx="6" fill="#fef7e0" stroke="#f9ab00" stroke-width="1.5"/>
+  <text x="105" y="178" text-anchor="middle" font-size="12" fill="#e37400">IntentNormaliser</text>
+  <text x="105" y="193" text-anchor="middle" font-size="10" fill="#888">resolve(text, ns)</text>
+  <line x1="190" y1="180" x2="237" y2="180" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Input: ToolMappingRegistry -->
+  <rect x="530" y="155" width="170" height="50" rx="6" fill="#fef7e0" stroke="#f9ab00" stroke-width="1.5"/>
+  <text x="615" y="178" text-anchor="middle" font-size="12" fill="#e37400">ToolMappingRegistry</text>
+  <text x="615" y="193" text-anchor="middle" font-size="10" fill="#888">resolve(intent, ns)</text>
+  <line x1="530" y1="180" x2="483" y2="180" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Output: ReflexDecision -->
+  <rect x="260" y="260" width="200" height="90" rx="6" fill="#f0f0f0" stroke="#888" stroke-width="1.5"/>
+  <text x="360" y="282" text-anchor="middle" font-weight="bold" font-size="12" fill="#333">ReflexDecision</text>
+  <text x="360" y="300" text-anchor="middle" font-size="11" fill="#555">Execute | Confirm</text>
+  <text x="360" y="316" text-anchor="middle" font-size="11" fill="#555">Ambiguous | Fallthrough</text>
+  <text x="360" y="336" text-anchor="middle" font-size="10" fill="#999">sealed interface</text>
+  <line x1="360" y1="220" x2="360" y2="257" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Transport Adapters -->
+  <!-- ChatModel adapter -->
+  <rect x="40" y="390" width="180" height="55" rx="6" fill="#e6f4ea" stroke="#34a853" stroke-width="1.5"/>
+  <text x="130" y="413" text-anchor="middle" font-weight="bold" font-size="12" fill="#137333">ReflexChatModel</text>
+  <text x="130" y="430" text-anchor="middle" font-size="10" fill="#555">ChatModel decorator</text>
+  <line x1="300" y1="350" x2="170" y2="387" stroke="#555" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+  <!-- AgentProvider adapter -->
+  <rect x="270" y="390" width="180" height="55" rx="6" fill="#e6f4ea" stroke="#34a853" stroke-width="1.5"/>
+  <text x="360" y="413" text-anchor="middle" font-weight="bold" font-size="12" fill="#137333">ReflexAgentProvider</text>
+  <text x="360" y="430" text-anchor="middle" font-size="10" fill="#555">AgentProvider decorator</text>
+  <line x1="360" y1="350" x2="360" y2="387" stroke="#555" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+  <!-- Life dispatcher adapter -->
+  <rect x="500" y="390" width="180" height="55" rx="6" fill="#e6f4ea" stroke="#34a853" stroke-width="1.5"/>
+  <text x="590" y="413" text-anchor="middle" font-weight="bold" font-size="12" fill="#137333">ReflexDispatcher</text>
+  <text x="590" y="430" text-anchor="middle" font-size="10" fill="#555">Life composition point</text>
+  <line x1="420" y1="350" x2="550" y2="387" stroke="#555" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+  <!-- Labels for paths -->
+  <text x="130" y="467" text-anchor="middle" font-size="10" fill="#888">ToolUseLoop, NLP</text>
+  <text x="360" y="467" text-anchor="middle" font-size="10" fill="#888">Speech, agency#610</text>
+  <text x="590" y="467" text-anchor="middle" font-size="10" fill="#888">Avatar, governance+</text>
+
+  <!-- Before label -->
+  <text x="360" y="68" text-anchor="middle" font-size="11" fill="#999">Before: 3 copies of resolve → evaluate → decide</text>
+  <text x="360" y="85" text-anchor="middle" font-size="11" fill="#999">After: 1 evaluator, N thin adapters</text>
+</svg>
