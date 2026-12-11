@@ -99,4 +99,7 @@ public interface AgentSession extends AutoCloseable {
      */
     default void clear() {}
 
+    default void inject(TraceRecord trace) {}
+
+
 }
