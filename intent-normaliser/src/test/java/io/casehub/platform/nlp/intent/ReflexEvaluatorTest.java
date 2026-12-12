@@ -1,6 +1,8 @@
 package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.AtomicIntent;
+import io.casehub.platform.api.nlp.ParameterResolver;
+import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.casehub.platform.api.nlp.ConfidenceScore;
 import io.casehub.platform.api.nlp.IntentNormaliser;
 import io.casehub.platform.api.nlp.IntentRegistry;
@@ -169,6 +171,84 @@ class ReflexEvaluatorTest {
         ReflexDecision decision = evaluator.evaluate("anything", List.of());
 
         assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    @Test
+    void contextAwareEvaluateEnrichesFieldsBeforeCompletenessCheck() {
+        var intent = new AtomicIntent("transfer", NS, Set.of("amount", "toAccountId"));
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
+
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of("toAccountId", "savings")));
+
+        ParameterResolver resolver = (fields, context) -> {
+            var enriched = new java.util.HashMap<>(fields);
+            if (!context.isEmpty()) {
+                String priorBalance = context.get(0).fields().get("balance");
+                if (priorBalance != null) {
+                    enriched.put("amount", String.valueOf(Integer.parseInt(priorBalance) / 2));
+                }
+            }
+            return Map.copyOf(enriched);
+        };
+
+        var contextEvaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry, resolver);
+
+        var priorTrace = new ResolutionTrace("check-balance", NS,
+                Map.of("balance", "4230"), "Balance: $4,230");
+
+        ReflexDecision decision = contextEvaluator.evaluate("transfer half to savings",
+                NAMESPACES, List.of(priorTrace));
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        var exec = (ReflexDecision.Execute) decision;
+        assertEquals("2115", exec.resolved().extractedFields().get("amount"));
+        assertEquals("savings", exec.resolved().extractedFields().get("toAccountId"));
+    }
+
+    @Test
+    void contextAwareEvaluateWithEmptyContextBehavesLikeStateless() {
+        var intent = new AtomicIntent("greet", NS, Set.of("name"));
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("greet", NS, "say_hello", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of("name", "Alice")));
+
+        ReflexDecision decision = evaluator.evaluate("hello Alice", NAMESPACES, List.of());
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+    }
+
+    @Test
+    void contextAwareEvaluateStillFallsThroughWhenIncomplete() {
+        var intent = new AtomicIntent("transfer", NS, Set.of("amount", "toAccountId"));
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of("toAccountId", "savings")));
+
+        var noopEvaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
+                (fields, context) -> fields);
+
+        ReflexDecision decision = noopEvaluator.evaluate("transfer to savings",
+                NAMESPACES, List.of());
+
+        assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    @Test
+    void enrichedFieldsFlowToExecuteDecision() {
+        var intent = new AtomicIntent("transfer", NS, Set.of("amount"));
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of()));
+
+        ParameterResolver resolver = (fields, context) -> Map.of("amount", "500");
+
+        var contextEvaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry, resolver);
+
+        ReflexDecision decision = contextEvaluator.evaluate("transfer", NAMESPACES, List.of());
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals("500", ((ReflexDecision.Execute) decision).resolved().extractedFields().get("amount"));
     }
 
     private static IntentResolution.Resolved resolved(AtomicIntent intent, double score,
