@@ -15,6 +15,7 @@ package io.casehub.platform.agent;
  *   <li>{@link ToolCallComplete} — universal for backends that support tool use.
  *   <li>{@link ToolResult} — observability; what the tool returned to the agent.
  *   <li>{@link InvocationComplete} — terminal; cost, usage, and timing metadata.
+ *   <li>{@link ReflexResolved} — reflex dispatch; zero tokens, template-matched.
  * </ul>
  */
 public sealed interface AgentEvent permits
@@ -23,7 +24,8 @@ public sealed interface AgentEvent permits
         AgentEvent.ToolCallDelta,
         AgentEvent.ToolCallComplete,
         AgentEvent.ToolResult,
-        AgentEvent.InvocationComplete {
+        AgentEvent.InvocationComplete,
+        AgentEvent.ReflexResolved {
 
     record TextDelta(String text) implements AgentEvent {}
 
@@ -84,6 +86,23 @@ public sealed interface AgentEvent permits
                     cacheReadTokens, cacheWriteTokens, totalCostUsd,
                     durationMs, apiDurationMs, sessionId, numTurns, isError,
                     backendKey, instanceId);
+        }
+    }
+
+    record ReflexResolved(String toolName, String arguments,
+                          String namespace, String intentName,
+                          double score) implements AgentEvent {
+        public ReflexResolved {
+            if (toolName == null || toolName.isBlank())
+                throw new IllegalArgumentException("toolName must not be null or blank");
+            if (arguments == null)
+                throw new IllegalArgumentException("arguments must not be null");
+            if (namespace == null || namespace.isBlank())
+                throw new IllegalArgumentException("namespace must not be null or blank");
+            if (intentName == null || intentName.isBlank())
+                throw new IllegalArgumentException("intentName must not be null or blank");
+            if (score < 0.0 || score > 1.0)
+                throw new IllegalArgumentException("score must be in [0.0, 1.0]");
         }
     }
 }
