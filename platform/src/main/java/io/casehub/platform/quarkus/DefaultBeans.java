@@ -21,8 +21,11 @@ import io.casehub.platform.mock.NoOpMcpResourceRegistry;
 import io.casehub.platform.mock.NoOpPreferenceSchemaRegistry;
 import io.casehub.platform.mock.NoOpPreferenceStore;
 import io.casehub.platform.mock.NoOpSessionIsolator;
+import io.casehub.platform.nlp.NoOpCalibrationStore;
+import io.casehub.platform.nlp.NoOpIntentFeedback;
+import io.casehub.platform.nlp.NoOpIntentNormaliser;
+import io.casehub.platform.nlp.NoOpIntentRegistry;
 import io.casehub.platform.nlp.NoOpVariationCorpusRegistry;
-import io.casehub.platform.template.NoOpUnifiedTemplateRegistry;
 import io.casehub.platform.notification.NoOpNotificationStore;
 import io.casehub.platform.notification.PassthroughReplyHintResolver;
 import io.casehub.platform.notification.settings.NoOpNotificationPreferenceStore;
@@ -35,6 +38,7 @@ import io.casehub.platform.signing.document.NoOpDocumentVerificationService;
 import io.casehub.platform.subscription.NoOpEntityWatcherProvider;
 import io.casehub.platform.subscription.NoOpEventTypeRegistry;
 import io.casehub.platform.subscription.NoOpSubscriptionStore;
+import io.casehub.platform.template.NoOpUnifiedTemplateRegistry;
 import io.casehub.platform.view.NoOpCrossTenantSubjectViewStore;
 import io.casehub.platform.view.NoOpSubjectViewStore;
 import io.casehub.platform.view.NoOpViewMembershipTracker;
@@ -217,6 +221,19 @@ public class DefaultBeans {
 
     @Produces @DefaultBean @ApplicationScoped
     public NoOpVariationCorpusRegistry noOpVariationCorpusRegistry() { return new NoOpVariationCorpusRegistry(); }
+
+    @Produces @DefaultBean @ApplicationScoped
+    public NoOpIntentNormaliser noOpIntentNormaliser() { return new NoOpIntentNormaliser(); }
+
+    @Produces @DefaultBean @ApplicationScoped
+    public NoOpIntentFeedback noOpIntentFeedback() { return new NoOpIntentFeedback(); }
+
+    @Produces @DefaultBean @ApplicationScoped
+    public NoOpCalibrationStore noOpCalibrationStore() { return new NoOpCalibrationStore(); }
+
+    @Produces @DefaultBean @ApplicationScoped
+    public NoOpIntentRegistry noOpIntentRegistry() { return new NoOpIntentRegistry(); }
+
 // --- Process Execution ---
 
     @Produces
