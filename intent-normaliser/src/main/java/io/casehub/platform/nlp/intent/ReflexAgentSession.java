@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentSession;
 import io.casehub.platform.agent.ResponseFormat;
-import io.casehub.platform.agent.TraceRecord;
+import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.casehub.platform.agent.react.ToolExecutor;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
@@ -69,7 +69,7 @@ class ReflexAgentSession implements AgentSession {
         String toolResult = toolExecutor.execute(e.toolMapping().toolName(), argsJson);
         long durationMs = (System.nanoTime() - start) / 1_000_000;
 
-        delegate.inject(new TraceRecord(
+        delegate.inject(new ResolutionTrace(
                 e.resolved().intent().name(),
                 e.resolved().intent().namespace(),
                 e.resolved().extractedFields(),
@@ -103,7 +103,7 @@ class ReflexAgentSession implements AgentSession {
     }
 
     @Override
-    public void inject(TraceRecord trace) {
+    public void inject(ResolutionTrace trace) {
         delegate.inject(trace);
     }
 
