@@ -40,4 +40,5 @@
 | [2026-12-11-mdp07-reflex-implementation.md](2026-12-11-mdp07-reflex-implementation.md) | 2026-12-11 | Foundation implementation for Agent Reflex across platform, qhorus, and life — 8 tasks landed |
 | [2026-12-12-mdp01-pluggable-identity-and-oauth-fixes.md](2026-12-12-mdp01-pluggable-identity-and-oauth-fixes.md) | 2026-12-12 | UserProfileSource SPI for identity enrichment plus three OAuth fixes from the config-driven refactor |
 | [2026-12-12-mdp01-reflex-evaluator.md](2026-12-12-mdp01-reflex-evaluator.md) | 2026-12-12 | Extracting ReflexEvaluator as transport-agnostic core — why three copies of resolution logic was the real problem, and how the dual LLM abstraction layers shaped the design |
+| [2026-12-12-mdp02-governance-meets-the-reflex.md](2026-12-12-mdp02-governance-meets-the-reflex.md) | 2026-12-12 | Governance meets the reflex — wiring IntentNormaliser into qhorus act detection |
 | [2026-12-13-mdp01-request-underneath-the-politeness.md](2026-12-13-mdp01-request-underneath-the-politeness.md) | 2026-12-13 | PolitenessTextNormaliser: strips deferential hedging to canonical form, classifies degree as pure data for callers to use |
