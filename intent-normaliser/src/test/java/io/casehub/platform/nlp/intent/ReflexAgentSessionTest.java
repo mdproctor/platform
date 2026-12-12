@@ -209,6 +209,47 @@ class ReflexAgentSessionTest {
         assertThat(capturedArgs.get(0)).contains("savings-001");
     }
 
+    @Test
+    void traceAccumulatesAcrossTurns() {
+        var balanceIntent = new AtomicIntent("check-balance", NS, Set.of());
+        toolMappings.register(new ToolMapping("check-balance", NS, "get_balance", Map.of()));
+        normaliser.stub(NS, new IntentResolution.Resolved(
+                balanceIntent, ConfidenceScore.of(0.98), Map.of("accountId", "123")));
+
+        ToolExecutor executor = (name, argsJson) -> "Balance: $4,230";
+        var session = new ReflexAgentSession(delegateSession, evaluator, NAMESPACES, executor);
+
+        session.query("check my balance").collect().asList().await().atMost(Duration.ofSeconds(5));
+
+        var transferIntent = new AtomicIntent("transfer", NS, Set.of("amount"));
+        toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
+        normaliser.stub(NS, new IntentResolution.Resolved(
+                transferIntent, ConfidenceScore.of(0.98), Map.of("amount", "500")));
+
+        session.query("transfer 500").collect().asList().await().atMost(Duration.ofSeconds(5));
+
+        assertThat(delegateSession.injectedTraces).hasSize(2);
+        assertThat(delegateSession.injectedTraces.get(0).action()).isEqualTo("check-balance");
+        assertThat(delegateSession.injectedTraces.get(1).action()).isEqualTo("transfer");
+    }
+
+    @Test
+    void clearResetsAccumulatedTraces() {
+        var intent = new AtomicIntent("check-balance", NS, Set.of());
+        toolMappings.register(new ToolMapping("check-balance", NS, "get_balance", Map.of()));
+        normaliser.stub(NS, new IntentResolution.Resolved(
+                intent, ConfidenceScore.of(0.98), Map.of()));
+
+        ToolExecutor executor = (name, argsJson) -> "done";
+        var session = new ReflexAgentSession(delegateSession, evaluator, NAMESPACES, executor);
+
+        session.query("check balance").collect().asList().await().atMost(Duration.ofSeconds(5));
+        assertThat(delegateSession.injectedTraces).hasSize(1);
+
+        session.clear();
+        assertThat(delegateSession.cleared).isTrue();
+    }
+
     static class RecordingAgentSession implements AgentSession {
         int queryCount = 0;
         boolean closed = false;

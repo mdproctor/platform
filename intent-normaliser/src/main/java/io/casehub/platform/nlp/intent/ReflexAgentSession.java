@@ -11,6 +11,7 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,6 +23,7 @@ class ReflexAgentSession implements AgentSession {
     private final List<String> namespaces;
     private final ToolExecutor toolExecutor;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final List<ResolutionTrace> traces = new ArrayList<>();
 
     ReflexAgentSession(AgentSession delegate, ReflexEvaluator evaluator,
                        List<String> namespaces, ToolExecutor toolExecutor) {
@@ -33,7 +35,7 @@ class ReflexAgentSession implements AgentSession {
 
     @Override
     public Multi<AgentEvent> query(String prompt) {
-        ReflexDecision decision = evaluator.evaluate(prompt, namespaces);
+        ReflexDecision decision = evaluator.evaluate(prompt, namespaces, traces);
         return switch (decision) {
             case ReflexDecision.Execute e -> {
                 if (toolExecutor != null) {
@@ -49,7 +51,7 @@ class ReflexAgentSession implements AgentSession {
 
     @Override
     public Multi<AgentEvent> query(String prompt, ResponseFormat responseFormat) {
-        ReflexDecision decision = evaluator.evaluate(prompt, namespaces);
+        ReflexDecision decision = evaluator.evaluate(prompt, namespaces, traces);
         return switch (decision) {
             case ReflexDecision.Execute e -> {
                 if (toolExecutor != null) {
@@ -69,11 +71,14 @@ class ReflexAgentSession implements AgentSession {
         String toolResult = toolExecutor.execute(e.toolMapping().toolName(), argsJson);
         long durationMs = (System.nanoTime() - start) / 1_000_000;
 
-        delegate.inject(new ResolutionTrace(
+        var trace = new ResolutionTrace(
                 e.resolved().intent().name(),
                 e.resolved().intent().namespace(),
                 e.resolved().extractedFields(),
-                toolResult));
+                toolResult);
+
+        traces.add(trace);
+        delegate.inject(trace);
 
         return Multi.createFrom().items(
                 new AgentEvent.TextDelta(toolResult),
@@ -99,6 +104,7 @@ class ReflexAgentSession implements AgentSession {
 
     @Override
     public void clear() {
+        traces.clear();
         delegate.clear();
     }
 
