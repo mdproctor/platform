@@ -21,6 +21,8 @@ import io.casehub.platform.mock.NoOpMcpResourceRegistry;
 import io.casehub.platform.mock.NoOpPreferenceSchemaRegistry;
 import io.casehub.platform.mock.NoOpPreferenceStore;
 import io.casehub.platform.mock.NoOpSessionIsolator;
+import io.casehub.platform.nlp.NoOpVariationCorpusRegistry;
+import io.casehub.platform.template.NoOpUnifiedTemplateRegistry;
 import io.casehub.platform.notification.NoOpNotificationStore;
 import io.casehub.platform.notification.PassthroughReplyHintResolver;
 import io.casehub.platform.notification.settings.NoOpNotificationPreferenceStore;
@@ -207,6 +209,14 @@ public class DefaultBeans {
 
     @Produces @DefaultBean @ApplicationScoped
     public NoOpSessionIsolator noOpSessionIsolator() { return new NoOpSessionIsolator(); }
+
+    // --- Template Registry + NLP ---
+
+    @Produces @DefaultBean @ApplicationScoped
+    public NoOpUnifiedTemplateRegistry noOpUnifiedTemplateRegistry() { return new NoOpUnifiedTemplateRegistry(); }
+
+    @Produces @DefaultBean @ApplicationScoped
+    public NoOpVariationCorpusRegistry noOpVariationCorpusRegistry() { return new NoOpVariationCorpusRegistry(); }
 // --- Process Execution ---
 
     @Produces

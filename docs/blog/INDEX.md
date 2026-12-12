@@ -35,3 +35,4 @@
 | [2026-12-09-mdp03-closing-the-foundation.md](2026-12-09-mdp03-closing-the-foundation.md) | 2026-12-09 | Final Phase 1-2 migrations: ConfidenceScore band checks replace hardcoded thresholds, VariationCorpus SPI replaces internal VariationStore |
 | [2026-12-11-mdp07-reflex-implementation.md](2026-12-11-mdp07-reflex-implementation.md) | 2026-12-11 | Foundation implementation for Agent Reflex across platform, qhorus, and life — 8 tasks landed |
 | [2026-12-12-mdp01-reflex-evaluator.md](2026-12-12-mdp01-reflex-evaluator.md) | 2026-12-12 | Extracting ReflexEvaluator as transport-agnostic core — why three copies of resolution logic was the real problem, and how the dual LLM abstraction layers shaped the design |
+| [2026-12-12-mdp02-governance-meets-the-reflex.md](2026-12-12-mdp02-governance-meets-the-reflex.md) | 2026-12-12 | Governance meets the reflex — wiring IntentNormaliser into qhorus act detection |

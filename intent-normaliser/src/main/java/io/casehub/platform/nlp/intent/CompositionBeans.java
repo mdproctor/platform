@@ -4,6 +4,7 @@ import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.api.identity.CurrentPrincipal;
 import io.casehub.platform.api.nlp.IntentRegistry;
 import io.casehub.template.registry.UnifiedTemplateRegistry;
+import io.quarkus.arc.DefaultBean;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
@@ -11,6 +12,13 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 @ApplicationScoped
 public class CompositionBeans {
+
+    @Produces
+    @DefaultBean
+    @ApplicationScoped
+    CompositionGraphStore noOpCompositionGraphStore() {
+        return new NoOpCompositionGraphStore();
+    }
 
     @Produces
     @ApplicationScoped
