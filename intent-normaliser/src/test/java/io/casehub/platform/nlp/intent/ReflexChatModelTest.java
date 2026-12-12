@@ -38,14 +38,16 @@ class ReflexChatModelTest {
         toolMappings.register(new ToolMapping("check-balance", "household:finance",
                 "get_balance", Map.of()));
 
+        var evaluator = new ReflexEvaluator(normaliser, toolMappings,
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
+
         ChatModel delegate = new ChatModel() {
-            @Override
-            public ChatResponse doChat(ChatRequest r) {
+            @Override public ChatResponse doChat(ChatRequest r) {
                 throw new AssertionError("should not reach delegate");
             }
         };
 
-        var reflex = new ReflexChatModel(delegate, normaliser, toolMappings,
+        var reflex = new ReflexChatModel(delegate, evaluator,
                 List.of("household:finance"));
 
         var request = ChatRequest.builder()
@@ -73,16 +75,18 @@ class ReflexChatModelTest {
                 new IntentResolution.Unresolved(text);
 
         ChatModel delegate = new ChatModel() {
-            @Override
-            public ChatResponse doChat(ChatRequest r) {
+            @Override public ChatResponse doChat(ChatRequest r) {
                 return ChatResponse.builder()
                         .aiMessage(AiMessage.from("I can help with that"))
                         .build();
             }
         };
 
-        var reflex = new ReflexChatModel(delegate, normaliser,
-                new InMemoryToolMappingRegistry(), List.of("ns"));
+        var evaluator = new ReflexEvaluator(normaliser,
+                new InMemoryToolMappingRegistry(),
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
+
+        var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
         var request = ChatRequest.builder()
                 .messages(UserMessage.from("what is the weather"))
@@ -102,16 +106,18 @@ class ReflexChatModelTest {
                         Map.of());
 
         ChatModel delegate = new ChatModel() {
-            @Override
-            public ChatResponse doChat(ChatRequest r) {
+            @Override public ChatResponse doChat(ChatRequest r) {
                 return ChatResponse.builder()
                         .aiMessage(AiMessage.from("delegated"))
                         .build();
             }
         };
 
-        var reflex = new ReflexChatModel(delegate, normaliser,
-                new InMemoryToolMappingRegistry(), List.of("ns"));
+        var evaluator = new ReflexEvaluator(normaliser,
+                new InMemoryToolMappingRegistry(),
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
+
+        var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
         var request = ChatRequest.builder()
                 .messages(UserMessage.from("transfer funds"))
@@ -131,16 +137,18 @@ class ReflexChatModelTest {
                         Map.of());
 
         ChatModel delegate = new ChatModel() {
-            @Override
-            public ChatResponse doChat(ChatRequest r) {
+            @Override public ChatResponse doChat(ChatRequest r) {
                 return ChatResponse.builder()
                         .aiMessage(AiMessage.from("delegated"))
                         .build();
             }
         };
 
-        var reflex = new ReflexChatModel(delegate, normaliser,
-                new InMemoryToolMappingRegistry(), List.of("ns"));
+        var evaluator = new ReflexEvaluator(normaliser,
+                new InMemoryToolMappingRegistry(),
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
+
+        var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
         var request = ChatRequest.builder()
                 .messages(UserMessage.from("do something"))
@@ -164,15 +172,17 @@ class ReflexChatModelTest {
                 "get_balance", Map.of()));
 
         ChatModel delegate = new ChatModel() {
-            @Override
-            public ChatResponse doChat(ChatRequest r) {
+            @Override public ChatResponse doChat(ChatRequest r) {
                 return ChatResponse.builder()
                         .aiMessage(AiMessage.from("delegated"))
                         .build();
             }
         };
 
-        var reflex = new ReflexChatModel(delegate, normaliser, toolMappings, List.of("ns"));
+        var evaluator = new ReflexEvaluator(normaliser, toolMappings,
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
+
+        var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
         var request = ChatRequest.builder()
                 .messages(UserMessage.from("check balance"))
