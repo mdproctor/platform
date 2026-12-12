@@ -48,6 +48,8 @@ public class TraceParameterResolver implements ParameterResolver {
 
         var result = new HashMap<>(extractedFields);
         resolveFractions(result, context);
+        resolvePronouns(result, context);
+        carryForwardFields(result, context);
         return Map.copyOf(result);
     }
 
@@ -68,6 +70,58 @@ public class TraceParameterResolver implements ParameterResolver {
             }
             fields.put(entry.getKey(), String.valueOf(computed));
         }
+    }
+
+    private static final List<String> PRONOUN_PREFIXES = List.of(
+            "the same ", "same ", "that ");
+
+    private void resolvePronouns(Map<String, String> fields, List<ResolutionTrace> context) {
+        for (var entry : new HashMap<>(fields).entrySet()) {
+            String value = entry.getValue().strip().toLowerCase();
+            boolean isPronoun = false;
+            for (String prefix : PRONOUN_PREFIXES) {
+                if (value.startsWith(prefix) || value.equals(prefix.strip())) {
+                    isPronoun = true;
+                    break;
+                }
+            }
+            if (!isPronoun) continue;
+
+            String fieldName = entry.getKey();
+            String resolved = findFieldInTraces(fieldName, context);
+            if (resolved != null) {
+                fields.put(fieldName, resolved);
+            }
+        }
+    }
+
+    private void carryForwardFields(Map<String, String> fields, List<ResolutionTrace> context) {
+        for (int i = context.size() - 1; i >= 0; i--) {
+            for (var entry : context.get(i).fields().entrySet()) {
+                if (!fields.containsKey(entry.getKey())) {
+                    fields.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+
+        String namespace = context.get(context.size() - 1).namespace();
+        Map<String, String> aliases = aliasProvider.aliasesFor(namespace);
+        for (int i = context.size() - 1; i >= 0; i--) {
+            for (var entry : context.get(i).fields().entrySet()) {
+                String targetName = aliases.get(entry.getKey());
+                if (targetName != null && !fields.containsKey(targetName)) {
+                    fields.put(targetName, entry.getValue());
+                }
+            }
+        }
+    }
+
+    private String findFieldInTraces(String fieldName, List<ResolutionTrace> context) {
+        for (int i = context.size() - 1; i >= 0; i--) {
+            String value = context.get(i).fields().get(fieldName);
+            if (value != null) return value;
+        }
+        return null;
     }
 
     private OptionalLong findLargestNumericValue(List<ResolutionTrace> context) {

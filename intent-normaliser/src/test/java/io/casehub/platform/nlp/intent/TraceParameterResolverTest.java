@@ -109,6 +109,111 @@ class TraceParameterResolverTest {
         assertThat(result.get("toAccountId")).isEqualTo("savings");
     }
 
+    // --- Pronoun resolution tests ---
+
+    @Test
+    void sameResolvesFromPriorTraceByFieldName() {
+        var context = List.of(new ResolutionTrace("check-balance", "banking",
+                Map.of("accountId", "savings-001"), null));
+
+        Map<String, String> result = resolver.resolve(
+                Map.of("accountId", "the same account"), context);
+
+        assertThat(result.get("accountId")).isEqualTo("savings-001");
+    }
+
+    @Test
+    void thatResolvesFromPriorTraceByFieldName() {
+        var context = List.of(new ResolutionTrace("check-balance", "banking",
+                Map.of("amount", "500"), null));
+
+        Map<String, String> result = resolver.resolve(
+                Map.of("amount", "that amount"), context);
+
+        assertThat(result.get("amount")).isEqualTo("500");
+    }
+
+    @Test
+    void pronounUsesMostRecentTrace() {
+        var context = List.of(
+                new ResolutionTrace("old", "banking",
+                        Map.of("accountId", "old-account"), null),
+                new ResolutionTrace("recent", "banking",
+                        Map.of("accountId", "new-account"), null));
+
+        Map<String, String> result = resolver.resolve(
+                Map.of("accountId", "same"), context);
+
+        assertThat(result.get("accountId")).isEqualTo("new-account");
+    }
+
+    @Test
+    void pronounWithNoMatchLeavesValueUnchanged() {
+        var context = List.of(new ResolutionTrace("greet", "banking",
+                Map.of("name", "Alice"), null));
+
+        Map<String, String> result = resolver.resolve(
+                Map.of("accountId", "the same account"), context);
+
+        assertThat(result.get("accountId")).isEqualTo("the same account");
+    }
+
+    // --- Field carryover tests ---
+
+    @Test
+    void missingFieldCarriedForwardByExactName() {
+        var context = List.of(new ResolutionTrace("check-balance", "banking",
+                Map.of("accountId", "123", "balance", "4230"), null));
+
+        Map<String, String> result = resolver.resolve(
+                Map.of("toAccountId", "savings"), context);
+
+        assertThat(result.get("toAccountId")).isEqualTo("savings");
+        assertThat(result.get("accountId")).isEqualTo("123");
+        assertThat(result.get("balance")).isEqualTo("4230");
+    }
+
+    @Test
+    void missingFieldCarriedForwardByAlias() {
+        var aliasResolver = new TraceParameterResolver(
+                namespace -> Map.of("accountId", "fromAccountId"));
+
+        var context = List.of(new ResolutionTrace("check-balance", "banking",
+                Map.of("accountId", "123"), null));
+
+        Map<String, String> result = aliasResolver.resolve(
+                Map.of("toAccountId", "savings"), context);
+
+        assertThat(result.get("toAccountId")).isEqualTo("savings");
+        assertThat(result.get("fromAccountId")).isEqualTo("123");
+    }
+
+    @Test
+    void existingFieldNotOverwrittenByCarryover() {
+        var context = List.of(new ResolutionTrace("check-balance", "banking",
+                Map.of("accountId", "old-value"), null));
+
+        Map<String, String> result = resolver.resolve(
+                Map.of("accountId", "new-value"), context);
+
+        assertThat(result.get("accountId")).isEqualTo("new-value");
+    }
+
+    @Test
+    void carryoverUsesMostRecentTrace() {
+        var context = List.of(
+                new ResolutionTrace("old", "banking",
+                        Map.of("accountId", "old-id"), null),
+                new ResolutionTrace("recent", "banking",
+                        Map.of("accountId", "recent-id"), null));
+
+        Map<String, String> result = resolver.resolve(Map.of(), context);
+
+        assertThat(result.get("accountId")).isEqualTo("recent-id");
+    }
+
+    // --- Empty context ---
+
     @Test
     void emptyContextReturnsFieldsUnchanged() {
         var fields = Map.of("amount", "half", "toAccountId", "savings");
