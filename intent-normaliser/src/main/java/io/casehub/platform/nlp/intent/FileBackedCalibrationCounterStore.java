@@ -15,7 +15,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -44,9 +43,18 @@ public class FileBackedCalibrationCounterStore implements CalibrationCounterStor
     }
 
     @Override
-    public void save(String namespace, CalibrationCounters counters) {
+    public synchronized void save(String namespace, CalibrationCounters counters) {
         ensureLoaded();
         cache.put(namespace, counters);
+        flush();
+    }
+
+    @Override
+    public synchronized void compute(String namespace,
+                                      java.util.function.UnaryOperator<CalibrationCounters> updater) {
+        ensureLoaded();
+        CalibrationCounters current = cache.getOrDefault(namespace, CalibrationCounters.empty());
+        cache.put(namespace, updater.apply(current));
         flush();
     }
 

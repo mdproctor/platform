@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#475569" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Before / After: CalibrationStore Split</text>
+
+  <!-- BEFORE -->
+  <text x="180" y="56" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b" text-transform="uppercase" letter-spacing="1">BEFORE</text>
+
+  <!-- InMemoryCalibrationStore box -->
+  <rect x="40" y="70" width="280" height="100" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="180" y="92" text-anchor="middle" font-weight="600" fill="#92400e">InMemoryCalibrationStore</text>
+  <line x1="60" y1="100" x2="300" y2="100" stroke="#f59e0b" stroke-width="0.5"/>
+  <text x="70" y="118" fill="#78350f" font-size="12">recordOutcome() → AtomicLong++</text>
+  <text x="70" y="136" fill="#78350f" font-size="12">current() → adjustThreshold()</text>
+  <text x="70" y="154" fill="#78350f" font-size="12">⚠ volatile — lost on restart</text>
+
+  <!-- AFTER -->
+  <text x="540" y="56" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b" text-transform="uppercase" letter-spacing="1">AFTER</text>
+
+  <!-- AdaptiveCalibrationStore -->
+  <rect x="400" y="70" width="280" height="72" rx="6" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="540" y="92" text-anchor="middle" font-weight="600" fill="#1e40af">AdaptiveCalibrationStore</text>
+  <line x1="420" y1="100" x2="660" y2="100" stroke="#3b82f6" stroke-width="0.5"/>
+  <text x="430" y="118" fill="#1e3a5f" font-size="12">algorithm only — adjustThreshold()</text>
+  <text x="430" y="134" fill="#1e3a5f" font-size="12">delegates storage to ↓</text>
+
+  <!-- Arrow down -->
+  <line x1="540" y1="142" x2="540" y2="168" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- CalibrationCounterStore SPI -->
+  <rect x="410" y="170" width="260" height="40" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6,3"/>
+  <text x="540" y="195" text-anchor="middle" font-weight="600" fill="#475569" font-style="italic">«SPI» CalibrationCounterStore</text>
+
+  <!-- Two implementations -->
+  <line x1="470" y1="210" x2="470" y2="240" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="610" y1="210" x2="610" y2="240" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- InMemory impl -->
+  <rect x="380" y="242" width="180" height="50" rx="6" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="470" y="264" text-anchor="middle" font-weight="600" fill="#166534" font-size="12">InMemory</text>
+  <text x="470" y="280" text-anchor="middle" fill="#166534" font-size="11">@DefaultBean · volatile</text>
+
+  <!-- FileBacked impl -->
+  <rect x="520" y="242" width="180" height="50" rx="6" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+  <text x="610" y="264" text-anchor="middle" font-weight="600" fill="#9d174d" font-size="12">FileBacked</text>
+  <text x="610" y="280" text-anchor="middle" fill="#9d174d" font-size="11">@Alternative · YAML</text>
+
+  <!-- Arrow from before to after -->
+  <line x1="320" y1="120" x2="395" y2="106" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrow)"/>
+</svg>

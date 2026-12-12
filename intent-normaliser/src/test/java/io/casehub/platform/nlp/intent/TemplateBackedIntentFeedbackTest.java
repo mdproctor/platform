@@ -28,7 +28,7 @@ class TemplateBackedIntentFeedbackTest {
         corpusRegistry.register("banking", bankingCorpus);
         templateRegistry = new StubTemplateRegistry();
         templateRegistry.willMatchStructurally(new TemplateMatch.Unmatched("no match"));
-        feedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry);
+        feedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry, new IntentMetrics());
     }
 
     @Test

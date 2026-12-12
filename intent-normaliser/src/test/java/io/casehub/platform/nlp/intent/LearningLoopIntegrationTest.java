@@ -33,7 +33,7 @@ class LearningLoopIntegrationTest {
 
         var templateRegistry = new StubTemplateRegistry();
         templateRegistry.willMatchStructurally(new TemplateMatch.Unmatched(""));
-        feedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry);
+        feedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry, new IntentMetrics());
     }
 
     @Test
@@ -72,7 +72,7 @@ class LearningLoopIntegrationTest {
         var noCollisionRegistry = new StubTemplateRegistry();
         noCollisionRegistry.willMatchStructurally(new TemplateMatch.Unmatched(""));
         var feedbackNoCorpus = new TemplateBackedIntentFeedback(
-                emptyRegistry, noCollisionRegistry);
+                emptyRegistry, noCollisionRegistry, new IntentMetrics());
 
         var resolved = new IntentResolution.Resolved(
                 new AtomicIntent(INTENT, NS, Set.of()),

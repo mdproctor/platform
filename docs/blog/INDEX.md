@@ -37,3 +37,4 @@
 | [2026-12-12-mdp01-reflex-evaluator.md](2026-12-12-mdp01-reflex-evaluator.md) | 2026-12-12 | Extracting ReflexEvaluator as transport-agnostic core — why three copies of resolution logic was the real problem, and how the dual LLM abstraction layers shaped the design |
 | [2026-12-12-mdp02-governance-meets-the-reflex.md](2026-12-12-mdp02-governance-meets-the-reflex.md) | 2026-12-12 | Governance meets the reflex — wiring IntentNormaliser into qhorus act detection |
 | [2026-12-12-mdp03-reflex-at-the-agent-layer.md](2026-12-12-mdp03-reflex-at-the-agent-layer.md) | 2026-12-12 | ReflexAgentProvider decorator chain, multi-turn trace injection, ReflexDispatcher refactoring, responseFormat bug fix |
+| [2026-12-12-mdp04-learning-loop-activation.md](2026-12-12-mdp04-learning-loop-activation.md) | 2026-12-12 | Phase 1 complete — CalibrationCounterStore SPI split, learning loop integration test, promotion metrics via MCP domain report |

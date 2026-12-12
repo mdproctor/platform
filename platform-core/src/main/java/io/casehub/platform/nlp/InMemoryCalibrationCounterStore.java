@@ -6,6 +6,7 @@ import io.casehub.platform.api.nlp.CalibrationCounters;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 public class InMemoryCalibrationCounterStore implements CalibrationCounterStore {
 
@@ -25,4 +26,10 @@ public class InMemoryCalibrationCounterStore implements CalibrationCounterStore 
     public Map<String, CalibrationCounters> loadAll() {
         return Map.copyOf(store);
     }
+
+    @Override
+    public void compute(String namespace, UnaryOperator<CalibrationCounters> updater) {
+        store.compute(namespace, (k, v) -> updater.apply(v != null ? v : CalibrationCounters.empty()));
+    }
+
 }
