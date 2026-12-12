@@ -37,11 +37,7 @@ public class AdaptiveCalibrationStore implements CalibrationStore {
             return;
         }
 
-        CalibrationCounters current = counterStore.load(namespace)
-                .orElse(CalibrationCounters.empty());
-
-        CalibrationCounters updated = increment(current, band, correct);
-        counterStore.save(namespace, updated);
+        counterStore.compute(namespace, current -> increment(current, band, correct));
     }
 
     @Override

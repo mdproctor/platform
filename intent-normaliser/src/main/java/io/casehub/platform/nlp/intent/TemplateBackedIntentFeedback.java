@@ -21,12 +21,15 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
 
     private final VariationCorpusRegistry corpusRegistry;
     private final UnifiedTemplateRegistry templateRegistry;
+    private final IntentMetrics metrics;
 
     @Inject
     public TemplateBackedIntentFeedback(final VariationCorpusRegistry corpusRegistry,
-                                        final UnifiedTemplateRegistry templateRegistry) {
+                                        final UnifiedTemplateRegistry templateRegistry,
+                                        final IntentMetrics metrics) {
         this.corpusRegistry = Objects.requireNonNull(corpusRegistry, "corpusRegistry");
         this.templateRegistry = Objects.requireNonNull(templateRegistry, "templateRegistry");
+        this.metrics = Objects.requireNonNull(metrics, "metrics");
     }
 
     @Override
@@ -46,12 +49,16 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
                     + "' for intent '" + intentName + "' matches '"
                     + first.collidingTemplate() + "' in namespace '"
                     + first.collidingNamespace() + "' — registration rejected");
+            metrics.recordRejection(namespace);
             return;
         }
 
         corpusRegistry.resolve(namespace)
                 .ifPresentOrElse(
-                        corpus -> corpus.register(intentName, Set.of(originalText)),
+                        corpus -> {
+                            corpus.register(intentName, Set.of(originalText));
+                            metrics.recordPromotion(namespace);
+                        },
                         () -> LOG.warning("No variation corpus for namespace '"
                                 + namespace + "' — skipping confirmation of '" + intentName + "'"));
     }
