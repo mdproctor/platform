@@ -10,16 +10,10 @@ import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
-import io.casehub.platform.api.nlp.ConfidenceScore;
-import io.casehub.platform.api.nlp.IntentNormaliser;
-import io.casehub.platform.api.nlp.IntentResolution;
-import io.casehub.platform.api.nlp.ToolMapping;
-import io.casehub.platform.api.nlp.ToolMappingRegistry;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,18 +21,15 @@ import java.util.stream.Collectors;
 public class ReflexChatModel implements ChatModel {
 
     private final ChatModel delegate;
-    private final IntentNormaliser normaliser;
-    private final ToolMappingRegistry toolMappingRegistry;
+    private final ReflexEvaluator evaluator;
     private final List<String> namespaces;
     private final ObjectMapper objectMapper;
 
     public ReflexChatModel(ChatModel delegate,
-                           IntentNormaliser normaliser,
-                           ToolMappingRegistry toolMappingRegistry,
+                           ReflexEvaluator evaluator,
                            List<String> namespaces) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
-        this.normaliser = Objects.requireNonNull(normaliser, "normaliser");
-        this.toolMappingRegistry = Objects.requireNonNull(toolMappingRegistry, "toolMappingRegistry");
+        this.evaluator = Objects.requireNonNull(evaluator, "evaluator");
         this.namespaces = List.copyOf(Objects.requireNonNull(namespaces, "namespaces"));
         this.objectMapper = new ObjectMapper();
     }
@@ -50,20 +41,12 @@ public class ReflexChatModel implements ChatModel {
             return delegate.doChat(chatRequest);
         }
 
-        Set<String> availableToolNames = availableToolNames(chatRequest);
+        ReflexDecision decision = evaluator.evaluate(userText, namespaces);
 
-        for (String namespace : namespaces) {
-            IntentResolution resolution = normaliser.resolve(userText, namespace);
-
-            if (resolution instanceof IntentResolution.Resolved resolved
-                    && resolved.confidence().band() == ConfidenceScore.ConfidenceBand.AUTO_EXECUTE) {
-
-                Optional<ToolMapping> mapping = toolMappingRegistry.resolve(
-                        resolved.intent().name(), namespace);
-
-                if (mapping.isPresent() && availableToolNames.contains(mapping.get().toolName())) {
-                    return synthesizeToolCall(mapping.get(), resolved.extractedFields());
-                }
+        if (decision instanceof ReflexDecision.Execute exec) {
+            Set<String> availableToolNames = availableToolNames(chatRequest);
+            if (availableToolNames.contains(exec.toolMapping().toolName())) {
+                return synthesizeToolCall(exec.toolMapping(), exec.resolved().extractedFields());
             }
         }
 
@@ -87,7 +70,8 @@ public class ReflexChatModel implements ChatModel {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private ChatResponse synthesizeToolCall(ToolMapping mapping, Map<String, String> extractedFields) {
+    private ChatResponse synthesizeToolCall(io.casehub.platform.api.nlp.ToolMapping mapping,
+                                             Map<String, String> extractedFields) {
         Map<String, String> mappedArgs = mapping.mapFields(extractedFields);
         String argsJson;
         try {

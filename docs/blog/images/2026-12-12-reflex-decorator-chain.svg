@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#059669"/>
+    </marker>
+    <marker id="arrow-amber" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#d97706"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">AgentProvider Decorator Chain — Reflex Short-Circuit</text>
+
+  <!-- Decorator boxes -->
+  <rect x="40" y="60" width="160" height="52" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="120" y="82" text-anchor="middle" font-weight="600" fill="#92400e">InputGuardrail</text>
+  <text x="120" y="98" text-anchor="middle" font-size="11" fill="#92400e">@Priority(1400)</text>
+
+  <rect x="280" y="60" width="160" height="52" rx="6" fill="#dcfce7" stroke="#059669" stroke-width="1.5"/>
+  <text x="360" y="82" text-anchor="middle" font-weight="600" fill="#065f46">ReflexAgentProvider</text>
+  <text x="360" y="98" text-anchor="middle" font-size="11" fill="#065f46">@Priority(1500)</text>
+
+  <rect x="520" y="60" width="160" height="52" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="600" y="82" text-anchor="middle" font-weight="600" fill="#92400e">OutputGuardrail</text>
+  <text x="600" y="98" text-anchor="middle" font-size="11" fill="#92400e">@Priority(1600)</text>
+
+  <rect x="280" y="140" width="160" height="52" rx="6" fill="#e0e7ff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="360" y="162" text-anchor="middle" font-weight="600" fill="#3730a3">GatedAgentProvider</text>
+  <text x="360" y="178" text-anchor="middle" font-size="11" fill="#3730a3">@Priority(2000)</text>
+
+  <rect x="280" y="220" width="160" height="44" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+  <text x="360" y="247" text-anchor="middle" fill="#475569">RoutingAgentProvider</text>
+
+  <!-- Chain arrows (LLM path) -->
+  <line x1="200" y1="86" x2="275" y2="86" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="440" y1="86" x2="515" y2="86" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow-amber)"/>
+  <line x1="600" y1="112" x2="600" y2="135" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6,3"/>
+  <line x1="600" y1="135" x2="445" y2="166" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow-amber)"/>
+  <line x1="360" y1="192" x2="360" y2="215" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrow-amber)"/>
+
+  <!-- Reflex short-circuit path -->
+  <path d="M360,112 L360,310" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
+
+  <!-- Decision diamond -->
+  <polygon points="360,310 390,340 360,370 330,340" fill="#dcfce7" stroke="#059669" stroke-width="1.5"/>
+  <text x="360" y="344" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">Execute?</text>
+
+  <!-- Result boxes -->
+  <rect x="440" y="318" width="230" height="44" rx="6" fill="#dcfce7" stroke="#059669" stroke-width="1.5"/>
+  <text x="555" y="336" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">TextDelta + ReflexResolved</text>
+  <text x="555" y="352" text-anchor="middle" font-size="11" fill="#065f46">+ InvocationComplete (0 tokens)</text>
+
+  <rect x="440" y="380" width="230" height="30" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+  <text x="555" y="400" text-anchor="middle" font-size="11" fill="#92400e">delegate → LLM (Confirm/Ambiguous/Fallthrough)</text>
+
+  <!-- Decision arrows -->
+  <line x1="390" y1="340" x2="435" y2="340" stroke="#059669" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+  <text x="410" y="333" font-size="10" fill="#059669">yes</text>
+  <line x1="360" y1="370" x2="360" y2="395" stroke="#d97706" stroke-width="1.5"/>
+  <line x1="360" y1="395" x2="435" y2="395" stroke="#d97706" stroke-width="1.5" marker-end="url(#arrow-amber)"/>
+  <text x="390" y="389" font-size="10" fill="#d97706">no</text>
+
+  <!-- Labels -->
+  <text x="20" y="86" text-anchor="start" font-size="11" fill="#475569">Client →</text>
+
+  <!-- Legend -->
+  <line x1="40" y1="400" x2="70" y2="400" stroke="#059669" stroke-width="2"/>
+  <text x="75" y="404" font-size="11" fill="#475569">Reflex path (0 tokens, sub-ms)</text>
+  <line x1="280" y1="400" x2="310" y2="400" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6,3"/>
+  <text x="315" y="404" font-size="11" fill="#475569">LLM path (full token cost)</text>
+</svg>
