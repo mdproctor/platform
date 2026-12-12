@@ -21,6 +21,7 @@ import io.casehub.platform.mock.NoOpMcpResourceRegistry;
 import io.casehub.platform.mock.NoOpPreferenceSchemaRegistry;
 import io.casehub.platform.mock.NoOpPreferenceStore;
 import io.casehub.platform.mock.NoOpSessionIsolator;
+import io.casehub.platform.nlp.InMemoryCalibrationCounterStore;
 import io.casehub.platform.nlp.NoOpCalibrationStore;
 import io.casehub.platform.nlp.NoOpIntentFeedback;
 import io.casehub.platform.nlp.NoOpIntentNormaliser;
@@ -230,6 +231,10 @@ public class DefaultBeans {
 
     @Produces @DefaultBean @ApplicationScoped
     public NoOpCalibrationStore noOpCalibrationStore() { return new NoOpCalibrationStore(); }
+
+    @Produces @DefaultBean @ApplicationScoped
+    public InMemoryCalibrationCounterStore inMemoryCalibrationCounterStore() { return new InMemoryCalibrationCounterStore(); }
+
 
     @Produces @DefaultBean @ApplicationScoped
     public NoOpIntentRegistry noOpIntentRegistry() { return new NoOpIntentRegistry(); }

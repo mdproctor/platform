@@ -2,18 +2,19 @@ package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.CalibrationState;
 import io.casehub.platform.api.nlp.ConfidenceScore.ConfidenceBand;
+import io.casehub.platform.nlp.InMemoryCalibrationCounterStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class InMemoryCalibrationStoreTest {
+class AdaptiveCalibrationStoreTest {
 
-    private InMemoryCalibrationStore store;
+    private AdaptiveCalibrationStore store;
 
     @BeforeEach
     void setUp() {
-        store = new InMemoryCalibrationStore();
+        store = new AdaptiveCalibrationStore(new InMemoryCalibrationCounterStore());
     }
 
     @Test
@@ -35,8 +36,6 @@ class InMemoryCalibrationStoreTest {
 
     @Test
     void autoThresholdRaisesWhenAutoExecutePrecisionDrops() {
-        // 60 correct, 40 incorrect → 60% precision for AUTO_EXECUTE
-        // implied accuracy is ~95%, so this triggers adjustment
         for (int i = 0; i < 60; i++) {
             store.recordOutcome("banking", ConfidenceBand.AUTO_EXECUTE, true);
         }
@@ -79,7 +78,6 @@ class InMemoryCalibrationStoreTest {
 
     @Test
     void thresholdsStayWithinBounds() {
-        // All wrong — threshold should raise but not exceed 1.0
         for (int i = 0; i < 100; i++) {
             store.recordOutcome("banking", ConfidenceBand.AUTO_EXECUTE, false);
             store.recordOutcome("banking", ConfidenceBand.CONFIRM, false);
@@ -93,7 +91,6 @@ class InMemoryCalibrationStoreTest {
 
     @Test
     void thresholdDoesNotDropBelowDefault() {
-        // All correct — threshold should not go below default
         for (int i = 0; i < 100; i++) {
             store.recordOutcome("banking", ConfidenceBand.AUTO_EXECUTE, true);
             store.recordOutcome("banking", ConfidenceBand.CONFIRM, true);
@@ -105,7 +102,7 @@ class InMemoryCalibrationStoreTest {
     }
 
     @Test
-    void escalateOutcomesDoNotPollutConfirmCounters() {
+    void escalateOutcomesDoNotPolluteConfirmCounters() {
         for (int i = 0; i < 50; i++) {
             store.recordOutcome("banking", ConfidenceBand.ESCALATE, false);
         }
@@ -116,7 +113,6 @@ class InMemoryCalibrationStoreTest {
 
     @Test
     void insufficientDataReturnsDefaults() {
-        // Only 5 samples — below minimum for adjustment
         for (int i = 0; i < 3; i++) {
             store.recordOutcome("banking", ConfidenceBand.AUTO_EXECUTE, true);
         }
