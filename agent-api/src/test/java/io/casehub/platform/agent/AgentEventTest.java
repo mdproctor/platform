@@ -191,4 +191,80 @@ class AgentEventTest {
         assertThat(routed.backendKey()).isEqualTo("claude");
         assertThat(routed.instanceId()).isEqualTo("vertex-1");
     }
+
+    // ── ReflexResolved ──────────────────────────────────────────────────────
+
+    @Test
+    void reflexResolved_carriesAllFields() {
+        var event = new AgentEvent.ReflexResolved(
+                "get_balance", "{}", "household:finance", "check-balance", 0.98);
+        assertThat(event.toolName()).isEqualTo("get_balance");
+        assertThat(event.arguments()).isEqualTo("{}");
+        assertThat(event.namespace()).isEqualTo("household:finance");
+        assertThat(event.intentName()).isEqualTo("check-balance");
+        assertThat(event.score()).isEqualTo(0.98);
+    }
+
+    @Test
+    void reflexResolved_allowsEmptyArguments() {
+        var event = new AgentEvent.ReflexResolved(
+                "get_status", "", "test:ns", "status", 1.0);
+        assertThat(event.arguments()).isEmpty();
+    }
+
+    @Test
+    void reflexResolved_rejectsNullToolName() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    null, "{}", "ns", "intent", 0.9));
+    }
+
+    @Test
+    void reflexResolved_rejectsBlankToolName() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    " ", "{}", "ns", "intent", 0.9));
+    }
+
+    @Test
+    void reflexResolved_rejectsNullArguments() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    "tool", null, "ns", "intent", 0.9));
+    }
+
+    @Test
+    void reflexResolved_rejectsNullNamespace() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    "tool", "{}", null, "intent", 0.9));
+    }
+
+    @Test
+    void reflexResolved_rejectsNullIntentName() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    "tool", "{}", "ns", null, 0.9));
+    }
+
+    @Test
+    void reflexResolved_rejectsScoreAboveOne() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    "tool", "{}", "ns", "intent", 1.1));
+    }
+
+    @Test
+    void reflexResolved_rejectsNegativeScore() {
+        assertThatIllegalArgumentException()
+            .isThrownBy(() -> new AgentEvent.ReflexResolved(
+                    "tool", "{}", "ns", "intent", -0.1));
+    }
+
+    @Test
+    void reflexResolved_isAgentEvent() {
+        AgentEvent event = new AgentEvent.ReflexResolved(
+                "tool", "{}", "ns", "intent", 0.95);
+        assertThat(event).isInstanceOf(AgentEvent.class);
+    }
 }
