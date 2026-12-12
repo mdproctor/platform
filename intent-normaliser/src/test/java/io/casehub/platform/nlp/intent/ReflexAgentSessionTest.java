@@ -2,7 +2,7 @@ package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentSession;
-import io.casehub.platform.agent.TraceRecord;
+import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.casehub.platform.agent.react.ToolExecutor;
 import io.casehub.platform.api.nlp.AtomicIntent;
 import io.casehub.platform.api.nlp.ConfidenceScore;
@@ -89,10 +89,10 @@ class ReflexAgentSessionTest {
         session.query("check my balance").collect().asList().await().atMost(Duration.ofSeconds(5));
 
         assertThat(delegateSession.injectedTraces).hasSize(1);
-        TraceRecord trace = delegateSession.injectedTraces.get(0);
-        assertThat(trace.intentName()).isEqualTo("check-balance");
+        ResolutionTrace trace = delegateSession.injectedTraces.get(0);
+        assertThat(trace.action()).isEqualTo("check-balance");
         assertThat(trace.namespace()).isEqualTo(NS);
-        assertThat(trace.resultSummary()).isEqualTo("Balance: $4,230");
+        assertThat(trace.outcome()).isEqualTo("Balance: $4,230");
     }
 
     @Test
@@ -180,7 +180,7 @@ class ReflexAgentSessionTest {
     @Test
     void injectDelegatesToDelegate() {
         var session = new ReflexAgentSession(delegateSession, evaluator, NAMESPACES, null);
-        var trace = new TraceRecord("test", "ns", Map.of(), "result");
+        var trace = new ResolutionTrace("test", "ns", Map.of(), "result");
         session.inject(trace);
         assertThat(delegateSession.injectedTraces).containsExactly(trace);
     }
@@ -213,7 +213,7 @@ class ReflexAgentSessionTest {
         int queryCount = 0;
         boolean closed = false;
         boolean cleared = false;
-        final List<TraceRecord> injectedTraces = new ArrayList<>();
+        final List<ResolutionTrace> injectedTraces = new ArrayList<>();
 
         @Override
         public Multi<AgentEvent> query(String prompt) {
@@ -237,7 +237,7 @@ class ReflexAgentSessionTest {
         }
 
         @Override
-        public void inject(TraceRecord trace) {
+        public void inject(ResolutionTrace trace) {
             injectedTraces.add(trace);
         }
     }

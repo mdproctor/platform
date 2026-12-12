@@ -1,5 +1,6 @@
 package io.casehub.platform.agent;
 
+import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 
@@ -99,7 +100,7 @@ public interface AgentSession extends AutoCloseable {
      */
     default void clear() {}
 
-    default void inject(TraceRecord trace) {}
+    default void inject(ResolutionTrace trace) {}
 
 
 }
