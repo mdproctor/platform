@@ -1,0 +1,212 @@
+package io.casehub.platform.nlp.intent;
+
+import io.casehub.platform.api.nlp.AtomicIntent;
+import io.casehub.platform.api.nlp.ConfidenceScore;
+import io.casehub.platform.api.nlp.IntentNormaliser;
+import io.casehub.platform.api.nlp.IntentRegistry;
+import io.casehub.platform.api.nlp.IntentResolution;
+import io.casehub.platform.api.nlp.ToolMapping;
+import io.casehub.platform.api.nlp.ToolMappingRegistry;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ReflexEvaluatorTest {
+
+    private static final String NS = "test:ns";
+    private static final String NS2 = "test:ns2";
+    private static final List<String> NAMESPACES = List.of(NS);
+
+    private StubNormaliser normaliser;
+    private InMemoryToolMappingRegistry toolMappings;
+    private SimpleIntentRegistry intentRegistry;
+    private ReflexEvaluator evaluator;
+
+    @BeforeEach
+    void setUp() {
+        normaliser = new StubNormaliser();
+        toolMappings = new InMemoryToolMappingRegistry();
+        intentRegistry = new SimpleIntentRegistry();
+        evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry);
+    }
+
+    @Test
+    void autoExecuteWithCompleteParamsReturnsExecute() {
+        var intent = new AtomicIntent("greet", NS, Set.of("name"));
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("greet", NS, "say_hello", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of("name", "Alice")));
+
+        ReflexDecision decision = evaluator.evaluate("hello Alice", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        var exec = (ReflexDecision.Execute) decision;
+        assertEquals("greet", exec.resolved().intent().name());
+        assertEquals("say_hello", exec.toolMapping().toolName());
+        assertEquals("Alice", exec.resolved().extractedFields().get("name"));
+    }
+
+    @Test
+    void autoExecuteWithNoParamsReturnsExecute() {
+        var intent = new AtomicIntent("status", NS, Set.of());
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("status", NS, "get_status", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.99, Map.of()));
+
+        ReflexDecision decision = evaluator.evaluate("check status", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+    }
+
+    @Test
+    void confirmBandReturnsConfirm() {
+        var intent = new AtomicIntent("transfer", NS, Set.of("amount"));
+        intentRegistry.register(intent);
+        normaliser.stub(NS, resolved(intent, 0.85, Map.of("amount", "500")));
+
+        ReflexDecision decision = evaluator.evaluate("transfer 500", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Confirm.class, decision);
+        var confirm = (ReflexDecision.Confirm) decision;
+        assertEquals("transfer", confirm.resolved().intent().name());
+    }
+
+    @Test
+    void escalateBandReturnsFallthrough() {
+        var intent = new AtomicIntent("vague", NS, Set.of());
+        intentRegistry.register(intent);
+        normaliser.stub(NS, resolved(intent, 0.5, Map.of()));
+
+        ReflexDecision decision = evaluator.evaluate("maybe do something", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    @Test
+    void autoExecuteWithIncompleteParamsReturnsFallthrough() {
+        var intent = new AtomicIntent("pay", NS, Set.of("billType", "amount"));
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("pay", NS, "make_payment", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of("billType", "electricity")));
+
+        ReflexDecision decision = evaluator.evaluate("pay electricity bill", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    @Test
+    void ambiguousResolutionReturnsAmbiguous() {
+        var intent1 = resolved(new AtomicIntent("a", NS, Set.of()), 0.95, Map.of());
+        var intent2 = resolved(new AtomicIntent("b", NS, Set.of()), 0.94, Map.of());
+        normaliser.stub(NS, new IntentResolution.Ambiguous(List.of(intent1, intent2)));
+
+        ReflexDecision decision = evaluator.evaluate("ambiguous text", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Ambiguous.class, decision);
+        assertEquals(2, ((ReflexDecision.Ambiguous) decision).candidates().size());
+    }
+
+    @Test
+    void unresolvedInAllNamespacesReturnsFallthrough() {
+        normaliser.stub(NS, new IntentResolution.Unresolved("unknown text"));
+
+        ReflexDecision decision = evaluator.evaluate("unknown text", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    @Test
+    void outOfScopeReturnsFallthrough() {
+        normaliser.stub(NS, new IntentResolution.OutOfScope("joke", "not in scope"));
+
+        ReflexDecision decision = evaluator.evaluate("joke", NAMESPACES);
+
+        assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    @Test
+    void noToolMappingContinuesToNextNamespace() {
+        var intent1 = new AtomicIntent("greet", NS, Set.of());
+        intentRegistry.register(intent1);
+        normaliser.stub(NS, resolved(intent1, 0.98, Map.of()));
+
+        var intent2 = new AtomicIntent("greet", NS2, Set.of());
+        intentRegistry.register(intent2);
+        toolMappings.register(new ToolMapping("greet", NS2, "say_hello", Map.of()));
+        normaliser.stub(NS2, resolved(intent2, 0.98, Map.of()));
+
+        ReflexDecision decision = evaluator.evaluate("hello", List.of(NS, NS2));
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals(NS2, ((ReflexDecision.Execute) decision).resolved().intent().namespace());
+    }
+
+    @Test
+    void unresolvedInFirstNamespaceContinuesToSecond() {
+        normaliser.stub(NS, new IntentResolution.Unresolved("check status"));
+
+        var intent = new AtomicIntent("status", NS2, Set.of());
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("status", NS2, "get_status", Map.of()));
+        normaliser.stub(NS2, resolved(intent, 0.99, Map.of()));
+
+        ReflexDecision decision = evaluator.evaluate("check status", List.of(NS, NS2));
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals("status", ((ReflexDecision.Execute) decision).resolved().intent().name());
+    }
+
+    @Test
+    void emptyNamespacesReturnsFallthrough() {
+        ReflexDecision decision = evaluator.evaluate("anything", List.of());
+
+        assertInstanceOf(ReflexDecision.Fallthrough.class, decision);
+    }
+
+    private static IntentResolution.Resolved resolved(AtomicIntent intent, double score,
+                                                       Map<String, String> fields) {
+        return new IntentResolution.Resolved(intent, ConfidenceScore.of(score), fields);
+    }
+
+    static class StubNormaliser implements IntentNormaliser {
+        private final ConcurrentHashMap<String, IntentResolution> stubs = new ConcurrentHashMap<>();
+
+        void stub(String namespace, IntentResolution resolution) {
+            stubs.put(namespace, resolution);
+        }
+
+        @Override
+        public IntentResolution resolve(String text, String namespace) {
+            return stubs.getOrDefault(namespace, new IntentResolution.Unresolved(text));
+        }
+    }
+
+    static class SimpleIntentRegistry implements IntentRegistry {
+        private final ConcurrentHashMap<String, AtomicIntent> intents = new ConcurrentHashMap<>();
+
+        @Override
+        public void register(AtomicIntent intent) {
+            intents.put(intent.namespace() + ":" + intent.name(), intent);
+        }
+
+        @Override
+        public Optional<AtomicIntent> resolve(String name, String namespace) {
+            return Optional.ofNullable(intents.get(namespace + ":" + name));
+        }
+
+        @Override
+        public Set<AtomicIntent> allIntents(String namespace) {
+            return intents.values().stream()
+                    .filter(i -> i.namespace().equals(namespace))
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+    }
+}
