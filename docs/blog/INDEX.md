@@ -44,3 +44,4 @@
 | [2026-12-12-mdp03-reflex-at-the-agent-layer.md](2026-12-12-mdp03-reflex-at-the-agent-layer.md) | 2026-12-12 | ReflexAgentProvider decorator chain, multi-turn trace injection, ReflexDispatcher refactoring, responseFormat bug fix |
 | [2026-12-12-mdp04-learning-loop-activation.md](2026-12-12-mdp04-learning-loop-activation.md) | 2026-12-12 | Phase 1 complete — CalibrationCounterStore SPI split, learning loop integration test, promotion metrics via MCP domain report |
 | [2026-12-13-mdp01-request-underneath-the-politeness.md](2026-12-13-mdp01-request-underneath-the-politeness.md) | 2026-12-13 | PolitenessTextNormaliser: strips deferential hedging to canonical form, classifies degree as pure data for callers to use |
+| [2026-12-13-mdp02-session-frequency-and-llm-resolver.md](2026-12-13-mdp02-session-frequency-and-llm-resolver.md) | 2026-12-13 | Decay-weighted namespace disambiguation and LLM-backed ParameterResolver in agency |
