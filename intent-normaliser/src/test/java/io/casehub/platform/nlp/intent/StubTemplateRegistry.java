@@ -59,5 +59,9 @@ final class StubTemplateRegistry implements UnifiedTemplateRegistry {
     @Override public TemplateMatch match(final String namespaceName, final String input) { throw new UnsupportedOperationException(); }
     @Override public MatchTraceResult matchWithTrace(final String input) { throw new UnsupportedOperationException(); }
     @Override public String generate(final String namespaceName, final String templateName, final Map<String, String> values) { throw new UnsupportedOperationException(); }
-    @Override public Optional<TemplateSchema> schema(final String namespaceName, final String templateName) { return Optional.empty(); }
+    @Override public Optional<TemplateSchema> schema(final String namespaceName, final String templateName) {
+        return schemasByNamespace.getOrDefault(namespaceName, List.of()).stream()
+                .filter(s -> s.templateName().equals(templateName))
+                .findFirst();
+    }
 }
