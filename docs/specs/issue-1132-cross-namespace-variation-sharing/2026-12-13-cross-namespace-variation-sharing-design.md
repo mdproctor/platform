@@ -66,7 +66,9 @@ TemplateBackedIntentFeedback.confirm()
   ├─ collision detection (existing)
   ├─ variation registration in source namespace (existing)
   │
-  └─ Event.fireAsync(VariationConfirmedEvent)
+  ├─ [patternIndex >= 0] `:transferred` cleanup for confirmed pattern
+  │
+  └─ [patternIndex >= 0] Event.fireAsync(VariationConfirmedEvent)
        │
        └─ CrossNamespaceTransferObserver (@ObservesAsync)
             │
@@ -78,7 +80,7 @@ TemplateBackedIntentFeedback.confirm()
                  ├─ check rejection set → skip if rejected
                  ├─ reconstruct pattern with variable remapping (§2.3)
                  ├─ check collision → skip on collision
-                 └─ register via registerLearnedVariation + corpus persist
+                 └─ register via registerLearnedVariationAndPersist (§2.5)
 ```
 
 The event type lives in `template-registry-api` as a plain record:
@@ -94,6 +96,8 @@ public record VariationConfirmedEvent(
 ```
 
 `patternIndex` identifies which source pattern was matched. This is critical for correct variable remapping (§2.3): a template with multiple patterns may have different variable orderings per pattern, and the observer must use the StructuralSummary corresponding to the matched pattern for positional slot mapping. `patternIndex` flows from `TemplateMatch.Matched.patternIndex()` through `IntentResolution.Resolved.patternIndex()` (new field — see §3) to the event.
+
+**LLM-fallback guard:** `AdaptiveTemplateRegistry.adaptiveFallback()` creates `TemplateMatch.Matched` with `patternIndex = -1` (the LLM classifier doesn't select a specific structural pattern). `AutoPromotingIntentNormaliser.resolve()` calls `confirm()` for ALL high-confidence resolutions including LLM-fallback matches. `TemplateBackedIntentFeedback.confirm()` must guard: **only fire `VariationConfirmedEvent` when `resolved.patternIndex() >= 0`**. LLM-fallback resolutions are handled by the existing local learning path (`tryRegisterVariation()`) — cross-namespace transfer requires a structural match to perform variable remapping.
 
 The observer lives in `template-registry-llm` alongside `AdaptiveTemplateRegistry`, giving it direct access to `registerLearnedVariation()` and the existing dual-write pattern.
 
@@ -132,22 +136,56 @@ Result: `"cancel my ${subscriptionId}"` registered in the target namespace.
 
 **Auxiliary corpus creation:** The `:transferred` and `:rejections` corpora are created on-demand by the observer via `VariationCorpusRegistry.resolveOrCreate()` using `InMemoryManagedVariationCorpus`. Unlike the base variation corpus and `:synonyms` (which are pre-registered by the JPA persistence layer for durability), the auxiliary corpora are volatile — lost on restart. For `:transferred`, this means patterns resume normal band treatment after restart (they remain in the main corpus and continue to match, but are no longer capped at CONFIRM — a reasonable default for patterns that survived restart without rejection). For `:rejections`, loss on restart means previously rejected patterns can be re-transferred — acceptable for v1; JPA-backed rejection storage is a deferred item (see §5).
 
-**Confidence band (CONFIRM start):** Transferred patterns must start at CONFIRM band, not AUTO_EXECUTE. The observer registers the transferred pattern via `registerLearnedVariation()` (for immediate mechanical matching) AND records it in a `:transferred` corpus keyed by `namespace + ":transferred"` (canonical = template name, variation = pattern string).
+**Confidence band (CONFIRM start):** Transferred patterns must start at CONFIRM band, not AUTO_EXECUTE. The observer registers the transferred pattern via `registerLearnedVariationAndPersist()` (see §2.5) AND records it in a `:transferred` corpus keyed by `namespace + ":transferred"` (canonical = template name, variation = pattern string).
 
-A `TransferredPatternBandAdjuster` implementing `BandAdjuster` checks this corpus at the **specific matched pattern** level, not the intent level. `IntentResolution.Resolved` gains a `patternIndex` field (see §3), and `BandAdjuster` gains a defaulted overload `adjust(ConfidenceBand, String, String, String, int patternIndex)` that delegates to the existing 4-arg method by default. `TransferredPatternBandAdjuster` overrides the 5-arg method: it looks up the matched pattern string via `UnifiedTemplateRegistry.schema(namespace, intentName).patterns().get(patternIndex)`, then checks if that specific pattern exists as a variation in the `:transferred` corpus for the given intent. Only the specific transferred pattern is capped at CONFIRM — locally learned patterns for the same intent are unaffected.
+A `TransferredPatternBandAdjuster` implementing `BandAdjuster` checks this corpus at the **specific matched pattern** level, not the intent level. `BandAdjuster.adjust()` receives a `BandAdjustmentContext` (see below) carrying `patternIndex`. When `patternIndex >= 0`, `TransferredPatternBandAdjuster` looks up the matched pattern string via `UnifiedTemplateRegistry.schema(namespace, intentName).patterns().get(patternIndex)` and checks if that specific pattern exists as a variation in the `:transferred` corpus. When `patternIndex < 0` (LLM-fallback resolutions), `TransferredPatternBandAdjuster` returns `baseBand` unchanged — LLM-fallback matches have no structural pattern to check. Only the specific transferred pattern is capped at CONFIRM — locally learned patterns for the same intent are unaffected.
 
-**Band adjuster composition:** `BandAdjuster` gains a default `andThen(BandAdjuster after)` combinator that chains the 4-arg and 5-arg overloads. The wiring order is `confirmationBasedAdjuster.andThen(transferredPatternAdjuster)` — confirmation-based promotion runs first, then the transfer cap applies. This ensures that even if `ConfirmationBasedBandAdjuster` promotes to AUTO_EXECUTE based on confirmation history, the transfer cap overrides for unconfirmed transferred patterns. After local confirmation removes the pattern from `:transferred`, the transfer cap no longer fires and the pattern graduates to whatever band `ConfirmationBasedBandAdjuster` assigns.
+**BandAdjuster redesign — `BandAdjustmentContext`:** The existing `BandAdjuster` interface (`adjust(ConfidenceBand, String, String, String)`) is replaced with a single-method design using a context record:
 
-**Confirm-time `:transferred` cleanup:** When `TemplateBackedIntentFeedback.confirm()` processes a confirmation, it checks whether the specific matched pattern (via `resolved.patternIndex()` → `TemplateSchema.patterns().get(patternIndex)`) exists in the `:transferred` corpus. If so, it removes that entry — subsequent matches of the same pattern use normal band logic.
+```java
+public record BandAdjustmentContext(
+    String principalId,
+    String intentName,
+    String namespace,
+    int patternIndex
+) {
+    public BandAdjustmentContext(String principalId, String intentName, String namespace) {
+        this(principalId, intentName, namespace, -1);
+    }
+}
+
+@FunctionalInterface
+public interface BandAdjuster {
+    ConfidenceBand adjust(ConfidenceBand baseBand, BandAdjustmentContext context);
+
+    static BandAdjuster identity() {
+        return (band, ctx) -> band;
+    }
+
+    default BandAdjuster andThen(BandAdjuster after) {
+        return (band, ctx) -> after.adjust(this.adjust(band, ctx), ctx);
+    }
+}
+```
+
+This eliminates the dual-overload design from R1-03 (`adjust(4-arg)` + `adjust(5-arg)`) which had a correctness trap: a lambda-based `andThen()` would only implement the SAM, silently bypassing the `patternIndex`-aware overload. With `BandAdjustmentContext`, there is exactly one method to override and `andThen()` is a safe lambda. `ConfirmationBasedBandAdjuster` extracts `context.principalId()`, `context.intentName()`, `context.namespace()`. `TransferredPatternBandAdjuster` additionally uses `context.patternIndex()`. Both implement the same single `adjust(ConfidenceBand, BandAdjustmentContext)` method.
+
+**Band adjuster composition:** `BandAdjuster.andThen()` returns a lambda that chains `this.adjust()` and `after.adjust()` with the same `BandAdjustmentContext`. Wiring order: `confirmationBasedAdjuster.andThen(transferredPatternAdjuster)` — confirmation-based promotion runs first, then the transfer cap applies. After local confirmation removes the pattern from `:transferred`, the transfer cap no longer fires.
+
+**Confirm-time `:transferred` cleanup:** When `TemplateBackedIntentFeedback.confirm()` processes a confirmation and `resolved.patternIndex() >= 0`, it checks whether the specific matched pattern (via `TemplateSchema.patterns().get(patternIndex)`) exists in the `:transferred` corpus. If so, it removes that entry — subsequent matches of the same pattern use normal band logic. When `patternIndex < 0` (LLM-fallback), no `:transferred` check is performed.
 
 ### 2.5 Persistence
 
-Follows the existing adaptive layer dual-write pattern:
+The observer uses a new package-private `AdaptiveTemplateRegistry.registerLearnedVariationAndPersist(String namespaceName, String templateName, String variation)` that combines in-memory registration with FIFO-ordered corpus persistence:
 
-1. `registerLearnedVariation()` — adds the pattern to the in-memory `TemplateDefinition`, calls `replaceOrRegister()` for immediate matching
-2. `corpusRegistry.resolve(targetNamespace).register(templateName, Set.of(pattern))` — persists to the variation corpus for reload on restart
+1. `registerLearnedVariation()` — adds the pattern to the in-memory `TemplateDefinition`, calls `replaceOrRegister()` for immediate matching (schedules async corpus wipe via `asyncStore()`)
+2. `asyncStore(() -> corpusRegistry.resolve(targetNamespace).register(templateName, Set.of(pattern)))` — submits corpus write to the same executor, AFTER the wipe
 
-Each call to `registerLearnedVariation()` triggers a full `replaceOrRegister()` cycle (NLP recompilation, embedding recomputation, cache invalidation). This is the same behaviour as the existing `tryRegisterVariation()` for locally learned variations. Cross-namespace transfers run on the `@ObservesAsync` thread pool — off the resolution hot path — so the recompilation cost is acceptable for v1. The observer processes target namespaces sequentially within a single event; with typical namespace counts (<10), the total cost is bounded. Incremental pattern registration (adding a pattern without full recompilation) is a pre-existing architectural limitation tracked separately (see §5).
+Both operations go through the same single-threaded `asyncStore()` executor, guaranteeing FIFO ordering: the wipe from `replaceOrRegister()` executes first, then the corpus write. This matches the ordering in the existing `tryRegisterVariation()` and prevents the race where a synchronous corpus write completes before the async wipe, causing the wipe to delete the just-written pattern.
+
+The observer must NOT perform its own synchronous corpus write — `corpusRegistry.resolve(targetNamespace).register(...)` outside of `asyncStore()` would complete before the async wipe from step 1, and the wipe would remove the transferred pattern from the persistent corpus.
+
+Each call to `registerLearnedVariationAndPersist()` triggers a full `replaceOrRegister()` cycle (NLP recompilation, embedding recomputation, cache invalidation). This is the same behaviour as the existing `tryRegisterVariation()` for locally learned variations. Cross-namespace transfers run on the `@ObservesAsync` thread pool — off the resolution hot path — so the recompilation cost is acceptable for v1. The observer processes target namespaces sequentially within a single event; with typical namespace counts (<10), the total cost is bounded. Incremental pattern registration (adding a pattern without full recompilation) is a pre-existing architectural limitation tracked separately (see §5).
 
 On restart, `AdaptiveTemplateRegistry.register()` reloads all corpus entries including transferred patterns. The `:transferred` and `:rejections` corpora (in-memory, volatile) are NOT reloaded — patterns resume normal band treatment, and previously rejected patterns can be re-transferred. This is acceptable for v1. Origin tracking (which source namespace contributed the pattern) is not preserved in v1.
 
@@ -162,6 +200,7 @@ When a namespace is deregistered, `AdaptiveTemplateRegistry.deregister()` curren
 | `IntentStructure` | `template-registry-api` | Value type for structural comparison — no implementation deps |
 | `VariationConfirmedEvent` | `template-registry-api` | Plain record event type — no implementation deps |
 | `VariationRejectedEvent` | `template-registry-api` | Plain record event type for rejection flow — no implementation deps |
+| `BandAdjustmentContext` | `platform-api` | Value record carrying band adjustment parameters — same module as `BandAdjuster` |
 | `CrossNamespaceTransferObserver` | `template-registry-llm` | Needs access to `AdaptiveTemplateRegistry.registerLearnedVariation()` and `VariationCorpusRegistry` — same module as the adaptive layer |
 | `TransferredPatternBandAdjuster` | `intent-normaliser` | Implements `BandAdjuster`, checks `:transferred` corpus to cap band at CONFIRM for specific matched patterns |
 
@@ -172,15 +211,17 @@ No new modules.
 | File | Change |
 |------|--------|
 | `IntentResolution.Resolved` | Add `int patternIndex` field (secondary constructor with default `-1` for backward source compat). `TemplateBackedIntentNormaliser.resolveMatched()` populates from `TemplateMatch.Matched.patternIndex()`. |
-| `BandAdjuster` | Add defaulted `adjust(ConfidenceBand, String, String, String, int patternIndex)` overload and `andThen(BandAdjuster)` combinator. Remains `@FunctionalInterface` (both are default methods). |
+| `BandAdjuster` | Replace `adjust(ConfidenceBand, String, String, String)` with `adjust(ConfidenceBand, BandAdjustmentContext)`. Add `andThen(BandAdjuster)` default method. Remains `@FunctionalInterface`. |
+| `BandAdjustmentContext` (new) | Record in `platform-api`: `(String principalId, String intentName, String namespace, int patternIndex)` with secondary constructor defaulting `patternIndex` to `-1`. |
 | `UnifiedTemplateRegistry` | Add `Optional<NamespaceMatchConfig> namespaceConfig(String namespaceName)` for governance config access without internal coupling. |
 | `IntentFeedback` | Add `default void reject(IntentResolution.Resolved resolved, String originalText) {}`. Remains `@FunctionalInterface` (default method). |
 | `VariationCorpusRegistry` | Add `default ManagedVariationCorpus resolveOrCreate(String name, Supplier<ManagedVariationCorpus> factory)` with `computeIfAbsent` semantics. `DefaultVariationCorpusRegistry` implements using `ConcurrentHashMap.computeIfAbsent()`. |
 | `TemplateBackedIntentNormaliser` | Populate `IntentResolution.Resolved.patternIndex` from `TemplateMatch.Matched.patternIndex()`. |
-| `TemplateBackedIntentFeedback` | Inject `Event<VariationConfirmedEvent>` and `Event<VariationRejectedEvent>`, fire async after successful registration/rejection. On confirm, check `:transferred` corpus using `resolved.patternIndex()` and remove the specific confirmed entry. Override `reject()` to fire `VariationRejectedEvent`. |
-| `AdaptiveTemplateRegistry` | Expose `registerLearnedVariation()` as package-private (currently private). Implement `namespaceConfig()` returning `NamespaceMatchConfig` from the namespace snapshot. |
+| `TemplateBackedIntentFeedback` | Inject `Event<VariationConfirmedEvent>` and `Event<VariationRejectedEvent>`. On confirm: fire `VariationConfirmedEvent` only when `resolved.patternIndex() >= 0` (structural match); check `:transferred` cleanup only when `patternIndex >= 0`. Override `reject()` to fire `VariationRejectedEvent`. |
+| `AdaptiveTemplateRegistry` | Expose `registerLearnedVariationAndPersist(String, String, String)` as package-private — combines `registerLearnedVariation()` + FIFO-ordered `asyncStore()` corpus write. Implement `namespaceConfig()` returning `NamespaceMatchConfig` from the namespace snapshot. |
 | `AdaptiveTemplateRegistry.deregister()` | Add `:rejections` and `:transferred` cleanup alongside existing `:synonyms` cleanup |
-| `ReflexEvaluator.evaluateResolved()` | Call the 5-arg `bandAdjuster.adjust()` with `resolved.patternIndex()`. Wire composition via `confirmationBased.andThen(transferredPattern)`. |
+| `ReflexEvaluator.evaluateResolved()` | Construct `BandAdjustmentContext(principalId, resolved.intent().name(), namespace, resolved.patternIndex())` and call `bandAdjuster.adjust(effectiveBand, context)`. Wire composition via `confirmationBased.andThen(transferredPattern)`. |
+| `ConfirmationBasedBandAdjuster` | Change signature from `adjust(ConfidenceBand, String, String, String)` to `adjust(ConfidenceBand, BandAdjustmentContext)`. Extract `principalId`, `intentName`, `namespace` from context. |
 
 ## 4. What Stays
 
@@ -215,7 +256,9 @@ Each deferred item is captured as a GitHub issue:
 | `Governance exclusion` | Integration | Governed namespace does not receive transfers. Governance accessed via `UnifiedTemplateRegistry.namespaceConfig()`. |
 | `CONFIRM band enforcement` | Integration | Transferred pattern matches at CONFIRM band, not AUTO_EXECUTE. Locally learned patterns for the same intent are unaffected. After local confirmation of the transferred pattern, it matches at normal band. |
 | `TransferredPatternBandAdjuster` unit tests | Unit | Band capping for specific matched pattern only (not all patterns for intent), no capping when pattern not in `:transferred`, removal on confirmation |
-| `BandAdjuster.andThen()` composition | Unit | Composition order: confirmation-based runs first, then transfer cap overrides. Transfer cap does not affect locally confirmed patterns. |
+| `BandAdjuster.andThen()` composition | Unit | Composition order: confirmation-based runs first, then transfer cap overrides. Transfer cap does not affect locally confirmed patterns. `andThen()` correctly propagates `BandAdjustmentContext` through the chain. |
+| `patternIndex == -1` guard | Unit | LLM-fallback resolutions (`patternIndex == -1`): no `VariationConfirmedEvent` fired, no `:transferred` check, `TransferredPatternBandAdjuster` returns baseBand unchanged. |
+| `registerLearnedVariationAndPersist()` ordering | Unit | Corpus write survives the `replaceOrRegister()` async wipe — both operations ordered through `asyncStore()` executor. |
 | `Auxiliary corpus on-demand creation` | Unit | `:transferred` and `:rejections` corpora created via `resolveOrCreate()` on first use |
 | `Deregistration cleanup` | Integration | Deregister namespace, verify `:rejections` and `:transferred` corpora cleaned up |
 
@@ -226,13 +269,15 @@ Each deferred item is captured as a GitHub issue:
 - `ElementKind.java` — LITERAL, VARIABLE, CLAUSE enum
 - `NamespaceMatchConfig.java` — `governance()` flag
 - `UnifiedTemplateRegistry.java` — `schema()`, `schemas()`, `namespaces()` API (to gain `namespaceConfig()`)
-- `BandAdjuster.java` — `@FunctionalInterface` with `adjust()`, `identity()` (to gain `andThen()` and 5-arg overload)
+- `BandAdjuster.java` — `@FunctionalInterface` with `adjust()`, `identity()` (redesigned to use `BandAdjustmentContext`, gains `andThen()`)
 - `IntentFeedback.java` — `@FunctionalInterface` with `confirm()` (to gain default `reject()`)
 - `VariationCorpusRegistry.java` — `register()`, `resolve()`, `deregister()` (to gain `resolveOrCreate()`)
 - `IntentResolution.Resolved` — `intent`, `confidence`, `extractedFields` (to gain `patternIndex`)
 - `TemplateMatch.Matched.patternIndex()` — source of patternIndex flow
 - `TemplateBackedIntentNormaliser.java:67-82` — `resolveMatched()` (patternIndex → Resolved)
-- `AdaptiveTemplateRegistry.java:772-790` — `registerLearnedVariation()` (private, to be exposed package-private)
+- `AdaptiveTemplateRegistry.java:660-728` — `adaptiveFallback()` (creates `TemplateMatch.Matched` with `patternIndex = -1`)
+- `AdaptiveTemplateRegistry.java:165-171` — `asyncStore()` (private, single-threaded executor for FIFO corpus ordering)
+- `AdaptiveTemplateRegistry.java:772-790` — `registerLearnedVariation()` (private, combined with `asyncStore` write in new `registerLearnedVariationAndPersist()`)
 - `AdaptiveTemplateRegistry.java:730-759` — `tryRegisterVariation()` (dual-write pattern, governance check, collision check)
 - `AdaptiveTemplateRegistry.java:199-213` — `deregister()` (cleanup pattern for `:synonyms`)
 - `TemplateBackedIntentFeedback.java:36-64` — `confirm()` (event source)
