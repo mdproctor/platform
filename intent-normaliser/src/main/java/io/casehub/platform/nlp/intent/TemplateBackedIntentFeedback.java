@@ -5,7 +5,10 @@ import io.casehub.platform.api.nlp.IntentResolution;
 import io.casehub.platform.api.nlp.VariationCorpusRegistry;
 import io.casehub.template.registry.CollisionDetector;
 import io.casehub.template.registry.UnifiedTemplateRegistry;
+import io.casehub.template.registry.VariationConfirmedEvent;
+import io.casehub.template.registry.VariationRejectedEvent;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 
 import java.util.List;
@@ -22,14 +25,20 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
     private final VariationCorpusRegistry corpusRegistry;
     private final UnifiedTemplateRegistry templateRegistry;
     private final IntentMetrics metrics;
+    private final Event<VariationConfirmedEvent> confirmedEvent;
+    private final Event<VariationRejectedEvent> rejectedEvent;
 
     @Inject
     public TemplateBackedIntentFeedback(final VariationCorpusRegistry corpusRegistry,
                                         final UnifiedTemplateRegistry templateRegistry,
-                                        final IntentMetrics metrics) {
+                                        final IntentMetrics metrics,
+                                        final Event<VariationConfirmedEvent> confirmedEvent,
+                                        final Event<VariationRejectedEvent> rejectedEvent) {
         this.corpusRegistry = Objects.requireNonNull(corpusRegistry, "corpusRegistry");
         this.templateRegistry = Objects.requireNonNull(templateRegistry, "templateRegistry");
         this.metrics = Objects.requireNonNull(metrics, "metrics");
+        this.confirmedEvent = Objects.requireNonNull(confirmedEvent, "confirmedEvent");
+        this.rejectedEvent = Objects.requireNonNull(rejectedEvent, "rejectedEvent");
     }
 
     @Override
@@ -61,5 +70,25 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
                         },
                         () -> LOG.warning("No variation corpus for namespace '"
                                 + namespace + "' — skipping confirmation of '" + intentName + "'"));
+
+        if (resolved.patternIndex() >= 0) {
+            confirmedEvent.fireAsync(new VariationConfirmedEvent(
+                    namespace, intentName, resolved.patternIndex(),
+                    originalText, resolved.extractedFields()));
+        }
+    }
+
+    @Override
+    public void reject(final IntentResolution.Resolved resolved, final String originalText) {
+        Objects.requireNonNull(resolved, "resolved");
+        Objects.requireNonNull(originalText, "originalText");
+
+        if (resolved.patternIndex() >= 0) {
+            rejectedEvent.fireAsync(new VariationRejectedEvent(
+                    resolved.intent().namespace(),
+                    resolved.intent().name(),
+                    resolved.patternIndex(),
+                    originalText));
+        }
     }
 }
