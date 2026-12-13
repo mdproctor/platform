@@ -16,6 +16,7 @@ import io.casehub.template.registry.LanguageFamilyRegistry;
 import io.casehub.template.registry.MatchTrace;
 import io.casehub.template.registry.MatchTraceResult;
 import io.casehub.template.registry.MatchingStrategy;
+import io.casehub.template.registry.NamespaceMatchConfig;
 import io.casehub.template.registry.NlpTokenizer;
 import io.casehub.template.registry.NlpTokenizerFactory;
 import io.casehub.template.registry.TemplateCandidate;
@@ -787,6 +788,20 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                 ns.name(), expandedTemplates, ns.language(), ns.version(), ns.config());
 
         replaceOrRegister(expandedNs);
+    }
+
+    void registerLearnedVariationAndPersist(String namespaceName, String templateName, String variation) {
+        registerLearnedVariation(namespaceName, templateName, variation);
+        if (corpusRegistry != null) {
+            asyncStore(() -> corpusRegistry.resolve(namespaceName).ifPresent(corpus ->
+                corpus.register(templateName, Set.of(variation))));
+        }
+    }
+
+    @Override
+    public java.util.Optional<NamespaceMatchConfig> namespaceConfig(String namespaceName) {
+        TemplateNamespace ns = getNamespaceFromSnapshot(namespaceName);
+        return ns != null ? java.util.Optional.ofNullable(ns.config()) : java.util.Optional.empty();
     }
 
     public void registerPromotedTemplate(String namespaceName, TemplateDefinition template) {
