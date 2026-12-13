@@ -34,4 +34,12 @@ Clause variations feed into the existing `VariationCorpus` via `confirmComposed(
 
 ## D8: Decomposer inside auto-promoter (decorator priority)
 
-The decomposer decorator sits at `APPLICATION + 200` (inside the auto-promoter at `APPLICATION + 100`). Per-clause resolutions bypass auto-confirmation. Composed results are confirmed through `confirmComposed()` on the auto-promoter's outer layer, only when all resolved clauses are within the auto-execute confidence band.
+The decomposer decorator sits at `APPLICATION + 200` (inside the auto-promoter at `APPLICATION + 100`). Per-clause resolutions bypass auto-confirmation. Composed results are confirmed through `confirmComposed()` on the auto-promoter's outer layer, only when ALL clauses are `Resolved` and all are within the auto-execute confidence band. Partially-resolved compositions are never auto-confirmed — they wait for explicit caller action.
+
+## D9: Per-clause namespace in composed evaluation
+
+`evaluateComposed` extracts each clause's namespace from `resolved.intent().namespace()` rather than accepting a single namespace parameter. This is essential for cross-namespace compositions where clauses from different namespaces carry different tool mappings, parameter schemas, calibration states, and band adjustments.
+
+## D10: LlmClauseDecomposer is @RequestScoped
+
+The LLM decomposer is `@RequestScoped` with an internal text-keyed cache. The `@RequestScoped` lifecycle (not `@Dependent` or `@ApplicationScoped`) is correct because: (a) clause boundaries must be consistent across namespace iterations within a single request, requiring a per-request cache; (b) the cache must not leak across requests, ruling out `@ApplicationScoped`; (c) `@Dependent` would create per-injection-point instances with no shared cache, defeating the purpose.

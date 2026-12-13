@@ -133,6 +133,8 @@ Invoked only when the syntactic split fails or the text has no conjunction signa
 
 LLM decomposition results are cached per text within a request scope. When the evaluator iterates namespaces (§6.2), the decomposer may be invoked multiple times for the same text — the cache ensures the LLM is called at most once and clause boundaries are consistent across namespaces.
 
+**Cache mechanism:** `LlmClauseDecomposer` is `@RequestScoped` with an internal `Map<String, Optional<LlmDecomposition>>` keyed by utterance text (namespace-independent — clause boundaries are purely textual). On first invocation for a text, the LLM is called and the result (including empty) is cached. Subsequent calls for the same text return the cached result. The CDI request scope clears the cache automatically at request end — no manual invalidation needed. The `@RequestScoped` bean is injected into the `@Dependent`-scoped decorator via a CDI contextual proxy.
+
 ### 3.4 Step 4 — No decomposition
 
 If neither tier produces a valid decomposition, the original resolution from step 1 is returned unchanged.
@@ -205,7 +207,7 @@ Validation lives in the decorator (§3.2), not the splitter. The splitter produc
 
 ## 5. LlmClauseDecomposer
 
-Uses the `LlmInvoker` functional interface, extracted to `io.casehub.platform.api.nlp.LlmInvoker` as a top-level type. Both `CompositionEvaluator` and `LlmClauseDecomposer` depend on the shared interface — no artificial coupling between the two consumers.
+`@RequestScoped` bean that uses the `LlmInvoker` functional interface, extracted to `io.casehub.platform.api.nlp.LlmInvoker` as a top-level type. Both `CompositionEvaluator` and `LlmClauseDecomposer` depend on the shared interface — no artificial coupling between the two consumers.
 
 ```java
 // platform-api: io.casehub.platform.api.nlp.LlmInvoker
@@ -214,6 +216,8 @@ public interface LlmInvoker {
     String invoke(String systemPrompt, String userPrompt, Duration timeout);
 }
 ```
+
+The `@RequestScoped` lifecycle provides the per-request LLM decomposition cache (§3.3). The internal `Map<String, Optional<LlmDecomposition>>` is keyed by utterance text, ensuring consistent clause boundaries when the evaluator iterates namespaces for the same text.
 
 **Input:** Full utterance text.
 **Output:** `Optional<LlmDecomposition>` — empty on LLM failure or timeout.
@@ -260,12 +264,12 @@ LLM timeout, malformed JSON, or empty response → return empty. The decorator f
 New case in `evaluateResolution`:
 
 ```java
-case IntentResolution.Composed composed -> evaluateComposed(composed, namespace, context, principalId);
+case IntentResolution.Composed composed -> evaluateComposed(composed, context, principalId);
 ```
 
-`evaluateComposed` iterates clauses, evaluates each via the existing resolution logic, and applies conservative band escalation:
+`evaluateComposed` iterates clauses, evaluates each via the existing resolution logic using **per-clause namespaces**, and applies conservative band escalation:
 
-1. Evaluate each clause's `IntentResolution` → per-clause `ReflexDecision`
+1. For each clause with a `Resolved` resolution, extract the clause's namespace from `resolved.intent().namespace()` and call `evaluateResolution(clause.resolution(), clauseNamespace, context, principalId)`. This ensures tool mapping, parameter completeness, calibration, and band adjustment all use the namespace where the clause actually resolved — critical for cross-namespace compositions (§6.2) where clauses may span different namespaces.
 2. Apply escalation rules to the clause decisions:
    - If any clause evaluates to `Ambiguous` → return `Fallthrough` (undetermined clause blocks composition)
    - If any clause evaluates to `Fallthrough` (no tool mapping, missing parameters) → that clause appears as `Fallthrough` in the `ClauseDecision`; the caller decides how to handle partial actionability
@@ -273,6 +277,8 @@ case IntentResolution.Composed composed -> evaluateComposed(composed, namespace,
    - If any resolved clause has band CONFIRM → `ComposedExecute` with CONFIRM semantics
    - If all resolved clauses have band AUTO_EXECUTE → `ComposedExecute` with all auto-execute
 3. Construct `ComposedExecute` with the per-clause decisions and the original `CompositionMode`
+
+`evaluateComposed` does **not** take a namespace parameter. Each clause carries its own namespace in `IntentResolution.Resolved.intent().namespace()`. For non-Resolved clauses (Unresolved, OutOfScope), no namespace context is needed — they produce `Fallthrough` decisions.
 
 ### 6.2 Cross-namespace clause resolution
 
@@ -286,7 +292,7 @@ evaluateInternal(text, namespaces, context, principalId):
 
   // ── Pass 1: single-intent check, collect first Composed ──
   firstComposed = null
-  composedNamespace = null
+  firstComposedNamespace = null
 
   for namespace in prioritised:
     resolution = normaliser.resolve(text, namespace)
@@ -297,7 +303,7 @@ evaluateInternal(text, namespaces, context, principalId):
       Composed →
         if firstComposed = null:
           firstComposed = resolution
-          composedNamespace = namespace
+          firstComposedNamespace = namespace
       Unresolved | OutOfScope → continue
 
   if firstComposed = null → return Fallthrough
@@ -306,14 +312,16 @@ evaluateInternal(text, namespaces, context, principalId):
   mergedClauses = copy(firstComposed.clauses)
 
   for each unresolved clause in mergedClauses:
-    for namespace in prioritised (excluding composedNamespace):
+    for namespace in prioritised (excluding firstComposedNamespace):
       clauseRes = normaliser.resolve(clause.clauseText, namespace)
       if clauseRes is Resolved or Ambiguous:
         replace clause with ClauseResolution(clause.clauseText, clauseRes)
         break   // first resolving namespace wins for this clause
 
   merged = Composed(mergedClauses, firstComposed.mode)
-  return evaluateComposed(merged, composedNamespace, context, principalId)
+  return evaluateComposed(merged, context, principalId)
+  // Note: evaluateComposed extracts per-clause namespace from
+  // resolved.intent().namespace() — no namespace parameter needed (§6.1)
 ```
 
 **Key properties:**
@@ -321,6 +329,7 @@ evaluateInternal(text, namespaces, context, principalId):
 - **Resolved wins over Composed:** If any namespace returns `Resolved` or `Ambiguous` for the full text in pass 1, the evaluator returns immediately — a single-intent match means decomposition was unnecessary.
 - **Clause boundaries are consistent:** The syntactic splitter is text-only and namespace-independent. LLM decomposition is cached per text (§3.3), so clause boundaries are identical across namespace iterations.
 - **First-namespace clause priority:** In pass 2, unresolved clauses are tried against remaining namespaces in `prioritiseByFrequency` order. The first namespace to resolve a clause wins. This ranking is deterministic for a given context — `prioritiseByFrequency` uses exponentially-decayed session frequency, which changes predictably as the conversation progresses.
+- **Per-clause namespace for evaluation:** `evaluateComposed` extracts each clause's namespace from `resolved.intent().namespace()` (§6.1). Tool mapping, parameter completeness, calibration, and band adjustment all use the namespace where each clause actually resolved — not the namespace where the first decomposition occurred.
 - **Band escalation on merged result:** The final merged `Composed` is evaluated by `evaluateComposed` with the full escalation rules from §6.1.
 
 ### 6.3 Sealed hierarchy consumers
@@ -351,15 +360,15 @@ When a `Composed` resolution is confirmed correct, each clause feeds into the ex
 
 `IntentFeedback.confirmComposed()` iterates clauses and calls `confirm()` for each `Resolved` clause. This registers each clause's text as a variation for its matched intent. For LLM-decomposed clauses, the `clauseText` is the reconstructed self-contained version — so "set the bedroom to 18" gets registered as a variation for `set-thermostat`.
 
-**Confirmation trigger:** `AutoPromotingIntentNormaliser` (priority 2100, outermost decorator). After the decorator chain returns, the auto-promoter receives the result. For `Composed` results where all resolved clauses are within the auto-execute confidence band, the auto-promoter calls `feedback.confirmComposed(composed, text)`:
+**Confirmation trigger:** `AutoPromotingIntentNormaliser` (priority 2100, outermost decorator). After the decorator chain returns, the auto-promoter receives the result. The auto-promoter confirms `Composed` results only when **all** clauses are `Resolved` and **all** are within the auto-execute confidence band:
 
 ```java
 // In AutoPromotingIntentNormaliser.resolve():
 if (enabled && result instanceof IntentResolution.Composed composed) {
-    boolean allWithinBand = composed.clauses().stream()
-        .map(ClauseResolution::resolution)
-        .filter(IntentResolution.Resolved.class::isInstance)
-        .map(IntentResolution.Resolved.class::cast)
+    boolean allResolved = composed.clauses().stream()
+        .allMatch(c -> c.resolution() instanceof IntentResolution.Resolved);
+    boolean allWithinBand = allResolved && composed.clauses().stream()
+        .map(c -> (IntentResolution.Resolved) c.resolution())
         .allMatch(r -> r.confidence().band().ordinal() <= minBand.ordinal());
     if (allWithinBand) {
         feedback.confirmComposed(composed, text);
@@ -367,7 +376,11 @@ if (enabled && result instanceof IntentResolution.Composed composed) {
 }
 ```
 
-For `Composed` results where any resolved clause is in the CONFIRM or ESCALATE band, confirmation is deferred to explicit caller action — the auto-promoter does not confirm sub-auto-execute compositions. When execution orchestration is implemented, the caller will confirm after user approval.
+The `allResolved` precondition prevents two error cases:
+- **Partially-resolved compositions:** A Composed with some Unresolved clauses might reflect incorrect decomposition. The auto-promoter must not confirm individual clauses from a structurally uncertain split.
+- **Vacuous truth:** Without the precondition, `allMatch` on an empty filtered stream returns `true`, which would trigger `confirmComposed` on a Composed with zero Resolved clauses.
+
+For `Composed` results where any clause is unresolved or any resolved clause is in the CONFIRM or ESCALATE band, confirmation is deferred to explicit caller action. When execution orchestration is implemented (casehubio/platform#1155), the caller will confirm after user review.
 
 ### 7.2 Mechanical coverage growth
 
@@ -427,7 +440,7 @@ List<ResolvedStep> steps = composed.clauses().stream()
 
 ## References
 
-- D1–D8 in `specs/issue-1140-compositional-utterance/decisions.md`
+- D1–D10 in `specs/issue-1140-compositional-utterance/decisions.md`
 - `IntentResolution.java` — existing sealed hierarchy (platform-api)
 - `IntentNormaliser.java` — `@FunctionalInterface` SPI (platform-api)
 - `TemplateBackedIntentNormaliser.java` — current normaliser implementation
