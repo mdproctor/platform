@@ -209,6 +209,8 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
             asyncStore(() -> {
                 corpusRegistry.deregister(namespaceName);
                 corpusRegistry.deregister(namespaceName + ":synonyms");
+                corpusRegistry.deregister(namespaceName + ":rejections");
+                corpusRegistry.deregister(namespaceName + ":transferred");
             });
         }
     }

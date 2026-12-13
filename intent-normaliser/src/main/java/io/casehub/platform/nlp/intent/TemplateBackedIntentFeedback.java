@@ -75,6 +75,14 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
             confirmedEvent.fireAsync(new VariationConfirmedEvent(
                     namespace, intentName, resolved.patternIndex(),
                     originalText, resolved.extractedFields()));
+
+            corpusRegistry.resolve(namespace + ":transferred").ifPresent(transferred ->
+                    templateRegistry.schema(namespace, intentName).ifPresent(schema -> {
+                        if (resolved.patternIndex() < schema.patterns().size()) {
+                            String pattern = schema.patterns().get(resolved.patternIndex());
+                            transferred.remove(intentName, pattern);
+                        }
+                    }));
         }
     }
 
