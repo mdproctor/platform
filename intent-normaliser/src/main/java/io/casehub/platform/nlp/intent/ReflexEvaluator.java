@@ -20,7 +20,6 @@ import java.util.Optional;
 public class ReflexEvaluator {
     private static final double DECAY = 0.5;
 
-
     private final IntentNormaliser normaliser;
     private final ToolMappingRegistry toolMappingRegistry;
     private final IntentRegistry intentRegistry;
