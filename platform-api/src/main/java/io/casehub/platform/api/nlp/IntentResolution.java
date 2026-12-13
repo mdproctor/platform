@@ -19,12 +19,17 @@ import java.util.Objects;
 public sealed interface IntentResolution {
 
     record Resolved(AtomicIntent intent, ConfidenceScore confidence,
-                    Map<String, String> extractedFields) implements IntentResolution {
+                    Map<String, String> extractedFields, int patternIndex) implements IntentResolution {
 
         public Resolved {
             Objects.requireNonNull(intent, "intent");
             Objects.requireNonNull(confidence, "confidence");
             extractedFields = extractedFields == null ? Map.of() : Map.copyOf(extractedFields);
+        }
+
+        public Resolved(AtomicIntent intent, ConfidenceScore confidence,
+                        Map<String, String> extractedFields) {
+            this(intent, confidence, extractedFields, -1);
         }
     }
 

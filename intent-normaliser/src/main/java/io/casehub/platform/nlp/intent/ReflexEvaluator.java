@@ -126,7 +126,8 @@ public class ReflexEvaluator {
                 effectiveBand = rescored.band();
             }
             effectiveBand = bandAdjuster.adjust(
-                    effectiveBand, new BandAdjustmentContext(principalId, resolved.intent().name(), namespace));
+                    effectiveBand, new BandAdjustmentContext(
+                            principalId, resolved.intent().name(), namespace, resolved.patternIndex()));
         }
 
         return switch (effectiveBand) {

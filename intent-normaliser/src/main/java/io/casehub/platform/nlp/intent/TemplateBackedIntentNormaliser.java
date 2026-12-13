@@ -75,7 +75,8 @@ public class TemplateBackedIntentNormaliser implements IntentNormaliser {
             return new IntentResolution.Resolved(
                     toIntent(best.templateName(), namespace, best.fields().keySet()),
                     ConfidenceScore.of(best.score(), state.autoThreshold(), state.confirmThreshold()),
-                    best.fields());
+                    best.fields(),
+                    best.patternIndex());
         }
 
         List<IntentResolution.Resolved> candidates = competing.stream()
