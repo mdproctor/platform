@@ -56,6 +56,8 @@ record IntentStructure(
 }
 ```
 
+**Note on ElementKind usage:** `NlpTemplateCompiler.compileSegment()` uses `ElementKind.CLAUSE` for all `${variable}` placeholders and `ElementKind.LITERAL` for literal tokens — it never creates `ElementKind.VARIABLE`. The VARIABLE handling in `IntentStructure.of()` and `slotCount` is defensive: a future compiler may distinguish single-token variables (VARIABLE) from multi-token clauses (CLAUSE), and `IntentStructure` will handle both without change.
+
 ### 2.2 Event Flow
 
 ```
@@ -85,10 +87,13 @@ The event type lives in `template-registry-api` as a plain record:
 public record VariationConfirmedEvent(
     String namespace,
     String templateName,
+    int patternIndex,
     String originalText,
     Map<String, String> extractedFields
 ) {}
 ```
+
+`patternIndex` identifies which source pattern was matched. This is critical for correct variable remapping (§2.3): a template with multiple patterns may have different variable orderings per pattern, and the observer must use the StructuralSummary corresponding to the matched pattern for positional slot mapping. `patternIndex` flows from `TemplateMatch.Matched.patternIndex()` through `IntentResolution.Resolved.patternIndex()` (new field — see §3) to the event.
 
 The observer lives in `template-registry-llm` alongside `AdaptiveTemplateRegistry`, giving it direct access to `registerLearnedVariation()` and the existing dual-write pattern.
 
@@ -101,8 +106,13 @@ Replace each extracted field value with its `${variableName}` placeholder. When 
 
 Result: `"cancel my ${appointmentId}"`
 
-**Step 2 — Remap variables to target template:**
-Use `StructuralSummary` positional mapping. The source template's CLAUSE/VARIABLE elements are paired positionally with the target template's CLAUSE/VARIABLE elements. If the source's first variable element has `variableName = "appointmentId"` and the target's first variable element has `variableName = "subscriptionId"`, the transferred pattern replaces `${appointmentId}` with `${subscriptionId}`.
+**Step 2 — Validate reconstruction:**
+After replacement, verify the reconstructed pattern contains all expected `${variableName}` placeholders from the matched source template. The expected variable set comes from `TemplateSchema.patterns().get(event.patternIndex())` — the original templatised pattern of the matched source template. If the reconstructed pattern does not contain all expected variables, the reconstruction failed (likely due to extracted field values not being literal substrings of `originalText`) and the transfer is skipped for this target.
+
+This validation catches edge cases where `StructuralMatcher.captureClause()` joins token surfaces with explicit spaces that differ from the original text's whitespace (e.g., "dentist's appointment" tokenised as ["dentist", "'s", "appointment"] rejoins as "dentist 's appointment"), or where enum-constrained captures return canonical enum values not literally present in the input. These cases are uncommon — `captureClause()` extracts by surface form, not lemma — but the validation ensures incorrect patterns are never registered.
+
+**Step 3 — Remap variables to target template:**
+Use `StructuralSummary` positional mapping from the MATCHED source pattern (identified by `event.patternIndex()`, not an arbitrary pattern). The source pattern's StructuralSummary is `sourceSchema.structuralSummaries().get(event.patternIndex())`. The source CLAUSE/VARIABLE elements are paired positionally with the target template's CLAUSE/VARIABLE elements. If the source's first variable element has `variableName = "appointmentId"` and the target's first variable element has `variableName = "subscriptionId"`, the transferred pattern replaces `${appointmentId}` with `${subscriptionId}`.
 
 Result: `"cancel my ${subscriptionId}"` registered in the target namespace.
 
@@ -112,13 +122,23 @@ Result: `"cancel my ${subscriptionId}"` registered in the target namespace.
 
 ### 2.4 Safety Boundaries
 
-**Governance exclusion (D7):** Governed namespaces do not participate in automatic transfers. `AdaptiveTemplateRegistry.tryRegisterVariation()` already checks `ns.config().governance()` — the observer applies the same check on each target namespace via `TemplateNamespace.config().governance()`.
+**Governance exclusion (D7):** Governed namespaces do not participate in automatic transfers. `AdaptiveTemplateRegistry.tryRegisterVariation()` already checks `ns.config().governance()` — the observer applies the same check via `UnifiedTemplateRegistry.namespaceConfig(targetNamespace)` (new API — see §3). `UnifiedTemplateRegistry` currently exposes `schema()`, `schemas()`, and `namespaces()` but not `NamespaceMatchConfig`. Adding `Optional<NamespaceMatchConfig> namespaceConfig(String namespaceName)` to the interface avoids coupling the observer to `AdaptiveTemplateRegistry` internals.
 
-**Collision detection (D9):** Each transfer candidate is checked via `CollisionDetector.detect()` using the global `matchStructural(input)` overload — consistent with the existing adaptive layer. A collision for one target does not block other targets. The collision test uses the remapped pattern with variable placeholders stripped (the same `computeHypothesis()` transformation the adaptive layer uses for NLI hypotheses).
+**Collision detection (D9):** Each transfer candidate is checked via `CollisionDetector.detect()` using the global `matchStructural(input)` overload — consistent with the existing adaptive layer. A collision for one target does not block other targets. The collision test uses the remapped pattern with variable placeholders stripped (the same `computeHypothesis()` transformation the adaptive layer uses for NLI hypotheses). The observer passes the **target** template's `VariableConstraint` map (from `TemplateSchema.variables()`) to `CollisionDetector.detect()` — after variable remapping, the pattern uses target variable names (e.g., `${subscriptionId}`), so `substituteTestValues()` needs the target's constraints to generate correct test values for collision testing.
 
-**Rejection set (D3):** Per-namespace `Set<String>` of rejected templatised patterns, stored via `corpusRegistry.resolve(namespace + ":rejections")`. The key is the remapped pattern string — rejecting a pattern blocks it regardless of which source namespace proposed it. The observer checks the rejection set before collision detection (cheaper check first).
+**Rejection set (D3):** Per-namespace `Set<String>` of rejected templatised patterns, stored via `corpusRegistry.resolveOrCreate(namespace + ":rejections", InMemoryManagedVariationCorpus::new)` (new default method on `VariationCorpusRegistry` — see §3). The key is the remapped pattern string — rejecting a pattern blocks it regardless of which source namespace proposed it. The observer checks the rejection set before collision detection (cheaper check first).
 
-**Confidence band (CONFIRM start):** Transferred patterns must start at CONFIRM band, not AUTO_EXECUTE. The observer registers the transferred pattern via `registerLearnedVariation()` (for immediate mechanical matching) AND records it in a `:transferred` corpus keyed by `namespace + ":transferred"` (canonical = template name, variation = pattern string). A `TransferredPatternBandAdjuster` implementing `BandAdjuster` checks this corpus: if the resolved intent name exists as a canonical in the namespace's `:transferred` corpus, the adjuster caps the band at CONFIRM regardless of mechanical match score. When `TemplateBackedIntentFeedback.confirm()` processes a confirmation for a template that has `:transferred` entries, it removes the confirmed entry — subsequent matches use normal band logic and may graduate to AUTO_EXECUTE through the existing `ConfirmationBasedBandAdjuster`.
+**Rejection population:** When a user rejects a CONFIRM-band resolution for a transferred pattern, `TemplateBackedIntentFeedback.reject()` (new default method on `IntentFeedback` — see §3) fires a `VariationRejectedEvent(namespace, templateName, patternIndex, originalText)`. The `CrossNamespaceTransferObserver` handles rejection by: (1) reconstructing the templatised pattern using the same §2.3 logic, (2) adding it to the target namespace's `:rejections` corpus, and (3) removing it from the `:transferred` corpus. The rejected pattern remains mechanically matchable (it's still in the template's pattern list), but future transfer attempts of the same pattern frame are blocked, and existing per-principal band adjustment via `ConfirmationBasedBandAdjuster` handles escalation after repeated rejections.
+
+**Auxiliary corpus creation:** The `:transferred` and `:rejections` corpora are created on-demand by the observer via `VariationCorpusRegistry.resolveOrCreate()` using `InMemoryManagedVariationCorpus`. Unlike the base variation corpus and `:synonyms` (which are pre-registered by the JPA persistence layer for durability), the auxiliary corpora are volatile — lost on restart. For `:transferred`, this means patterns resume normal band treatment after restart (they remain in the main corpus and continue to match, but are no longer capped at CONFIRM — a reasonable default for patterns that survived restart without rejection). For `:rejections`, loss on restart means previously rejected patterns can be re-transferred — acceptable for v1; JPA-backed rejection storage is a deferred item (see §5).
+
+**Confidence band (CONFIRM start):** Transferred patterns must start at CONFIRM band, not AUTO_EXECUTE. The observer registers the transferred pattern via `registerLearnedVariation()` (for immediate mechanical matching) AND records it in a `:transferred` corpus keyed by `namespace + ":transferred"` (canonical = template name, variation = pattern string).
+
+A `TransferredPatternBandAdjuster` implementing `BandAdjuster` checks this corpus at the **specific matched pattern** level, not the intent level. `IntentResolution.Resolved` gains a `patternIndex` field (see §3), and `BandAdjuster` gains a defaulted overload `adjust(ConfidenceBand, String, String, String, int patternIndex)` that delegates to the existing 4-arg method by default. `TransferredPatternBandAdjuster` overrides the 5-arg method: it looks up the matched pattern string via `UnifiedTemplateRegistry.schema(namespace, intentName).patterns().get(patternIndex)`, then checks if that specific pattern exists as a variation in the `:transferred` corpus for the given intent. Only the specific transferred pattern is capped at CONFIRM — locally learned patterns for the same intent are unaffected.
+
+**Band adjuster composition:** `BandAdjuster` gains a default `andThen(BandAdjuster after)` combinator that chains the 4-arg and 5-arg overloads. The wiring order is `confirmationBasedAdjuster.andThen(transferredPatternAdjuster)` — confirmation-based promotion runs first, then the transfer cap applies. This ensures that even if `ConfirmationBasedBandAdjuster` promotes to AUTO_EXECUTE based on confirmation history, the transfer cap overrides for unconfirmed transferred patterns. After local confirmation removes the pattern from `:transferred`, the transfer cap no longer fires and the pattern graduates to whatever band `ConfirmationBasedBandAdjuster` assigns.
+
+**Confirm-time `:transferred` cleanup:** When `TemplateBackedIntentFeedback.confirm()` processes a confirmation, it checks whether the specific matched pattern (via `resolved.patternIndex()` → `TemplateSchema.patterns().get(patternIndex)`) exists in the `:transferred` corpus. If so, it removes that entry — subsequent matches of the same pattern use normal band logic.
 
 ### 2.5 Persistence
 
@@ -127,7 +147,9 @@ Follows the existing adaptive layer dual-write pattern:
 1. `registerLearnedVariation()` — adds the pattern to the in-memory `TemplateDefinition`, calls `replaceOrRegister()` for immediate matching
 2. `corpusRegistry.resolve(targetNamespace).register(templateName, Set.of(pattern))` — persists to the variation corpus for reload on restart
 
-On restart, `AdaptiveTemplateRegistry.register()` reloads all corpus entries including transferred patterns. The `:transferred` corpus is also reloaded — unconfirmed transferred patterns continue to be capped at CONFIRM band after restart. Origin tracking (which source namespace contributed the pattern) is not preserved in v1.
+Each call to `registerLearnedVariation()` triggers a full `replaceOrRegister()` cycle (NLP recompilation, embedding recomputation, cache invalidation). This is the same behaviour as the existing `tryRegisterVariation()` for locally learned variations. Cross-namespace transfers run on the `@ObservesAsync` thread pool — off the resolution hot path — so the recompilation cost is acceptable for v1. The observer processes target namespaces sequentially within a single event; with typical namespace counts (<10), the total cost is bounded. Incremental pattern registration (adding a pattern without full recompilation) is a pre-existing architectural limitation tracked separately (see §5).
+
+On restart, `AdaptiveTemplateRegistry.register()` reloads all corpus entries including transferred patterns. The `:transferred` and `:rejections` corpora (in-memory, volatile) are NOT reloaded — patterns resume normal band treatment, and previously rejected patterns can be re-transferred. This is acceptable for v1. Origin tracking (which source namespace contributed the pattern) is not preserved in v1.
 
 ### 2.6 Deregistration Cleanup
 
@@ -139,48 +161,62 @@ When a namespace is deregistered, `AdaptiveTemplateRegistry.deregister()` curren
 |----------|--------|-----|
 | `IntentStructure` | `template-registry-api` | Value type for structural comparison — no implementation deps |
 | `VariationConfirmedEvent` | `template-registry-api` | Plain record event type — no implementation deps |
+| `VariationRejectedEvent` | `template-registry-api` | Plain record event type for rejection flow — no implementation deps |
 | `CrossNamespaceTransferObserver` | `template-registry-llm` | Needs access to `AdaptiveTemplateRegistry.registerLearnedVariation()` and `VariationCorpusRegistry` — same module as the adaptive layer |
-| `TransferredPatternBandAdjuster` | `intent-normaliser` | Implements `BandAdjuster`, checks `:transferred` corpus to cap band at CONFIRM |
+| `TransferredPatternBandAdjuster` | `intent-normaliser` | Implements `BandAdjuster`, checks `:transferred` corpus to cap band at CONFIRM for specific matched patterns |
 
-No new modules. No SPI changes to `VariationCorpus`, `ManagedVariationCorpus`, or `IntentFeedback`.
+No new modules.
 
 ## 3. What Changes
 
 | File | Change |
 |------|--------|
-| `TemplateBackedIntentFeedback` | Inject `Event<VariationConfirmedEvent>`, fire async after successful registration. On confirm, check `:transferred` corpus and remove confirmed entries. |
-| `AdaptiveTemplateRegistry` | Expose `registerLearnedVariation()` as package-private (currently private) |
+| `IntentResolution.Resolved` | Add `int patternIndex` field (secondary constructor with default `-1` for backward source compat). `TemplateBackedIntentNormaliser.resolveMatched()` populates from `TemplateMatch.Matched.patternIndex()`. |
+| `BandAdjuster` | Add defaulted `adjust(ConfidenceBand, String, String, String, int patternIndex)` overload and `andThen(BandAdjuster)` combinator. Remains `@FunctionalInterface` (both are default methods). |
+| `UnifiedTemplateRegistry` | Add `Optional<NamespaceMatchConfig> namespaceConfig(String namespaceName)` for governance config access without internal coupling. |
+| `IntentFeedback` | Add `default void reject(IntentResolution.Resolved resolved, String originalText) {}`. Remains `@FunctionalInterface` (default method). |
+| `VariationCorpusRegistry` | Add `default ManagedVariationCorpus resolveOrCreate(String name, Supplier<ManagedVariationCorpus> factory)` with `computeIfAbsent` semantics. `DefaultVariationCorpusRegistry` implements using `ConcurrentHashMap.computeIfAbsent()`. |
+| `TemplateBackedIntentNormaliser` | Populate `IntentResolution.Resolved.patternIndex` from `TemplateMatch.Matched.patternIndex()`. |
+| `TemplateBackedIntentFeedback` | Inject `Event<VariationConfirmedEvent>` and `Event<VariationRejectedEvent>`, fire async after successful registration/rejection. On confirm, check `:transferred` corpus using `resolved.patternIndex()` and remove the specific confirmed entry. Override `reject()` to fire `VariationRejectedEvent`. |
+| `AdaptiveTemplateRegistry` | Expose `registerLearnedVariation()` as package-private (currently private). Implement `namespaceConfig()` returning `NamespaceMatchConfig` from the namespace snapshot. |
 | `AdaptiveTemplateRegistry.deregister()` | Add `:rejections` and `:transferred` cleanup alongside existing `:synonyms` cleanup |
-| `ReflexEvaluator` or band adjustment composition | Wire `TransferredPatternBandAdjuster` into the band adjuster chain |
+| `ReflexEvaluator.evaluateResolved()` | Call the 5-arg `bandAdjuster.adjust()` with `resolved.patternIndex()`. Wire composition via `confirmationBased.andThen(transferredPattern)`. |
 
 ## 4. What Stays
 
 | Code | Why |
 |------|-----|
 | `VariationCorpus` / `ManagedVariationCorpus` SPI | No changes — transfers use existing registration API |
-| `IntentFeedback` interface | No changes — the event is an implementation detail of `TemplateBackedIntentFeedback` |
 | `CollisionDetector` | Reused as-is for transfer collision checking |
 | `AutoPromotingIntentNormaliser` | Unaffected — it decorates `IntentNormaliser`, not `IntentFeedback` |
 
 ## 5. Not in Scope
 
-- **Origin tracking:** Knowing which source namespace contributed a transferred pattern. Useful for debugging but not needed for v1 — can be added by extending `VariationEntry` with metadata fields.
-- **Governed namespace transfers via governance pipeline:** Governed namespaces are excluded entirely in v1. A future enhancement could route transfer candidates through the governance review pipeline instead of silently skipping.
-- **Cross-language transfers:** Structural similarity assumes shared language (tokenizer, lemmatiser). Cross-language transfer would require translation — a separate feature.
-- **Transfer rate limiting:** No throttle on how many transfers a single confirm can trigger. With small namespace counts this is bounded; if namespace proliferation becomes an issue, add a configurable limit.
+Each deferred item is captured as a GitHub issue:
+
+- **Origin tracking** (casehubio/platform#TBD-origin): Knowing which source namespace contributed a transferred pattern. Useful for debugging but not needed for v1 — can be added by extending `VariationEntry` with metadata fields.
+- **Governed namespace transfers via governance pipeline** (casehubio/platform#TBD-governed): Governed namespaces are excluded entirely in v1. A future enhancement could route transfer candidates through the governance review pipeline instead of silently skipping.
+- **Cross-language transfers** (casehubio/platform#TBD-crosslang): Structural similarity assumes shared language (tokenizer, lemmatiser). Cross-language transfer would require translation — a separate feature.
+- **Transfer rate limiting** (casehubio/platform#TBD-ratelimit): No throttle on how many transfers a single confirm can trigger. With small namespace counts this is bounded; if namespace proliferation becomes an issue, add a configurable limit.
+- **Incremental pattern registration** (casehubio/platform#TBD-incremental): `registerLearnedVariation()` triggers a full `replaceOrRegister()` cycle (NLP recompilation, embedding recomputation, cache invalidation, async corpus wipe). An incremental `addPattern()` method that compiles only the new pattern would reduce per-transfer cost and eliminate the async corpus wipe race condition. This is a pre-existing limitation of `AdaptiveTemplateRegistry` that cross-namespace transfers amplify.
+- **Durable rejection storage** (casehubio/platform#TBD-durablerejection): The `:rejections` corpus uses `InMemoryManagedVariationCorpus` and is lost on restart. A JPA-backed implementation would make rejections persistent across restarts.
+- **Token-alignment pattern reconstruction** (casehubio/platform#TBD-tokenalign): Pattern reconstruction (§2.3) uses substring replacement, which is fragile for inputs with contractions/possessives and enum-constrained captures. A token-alignment approach that reconstructs from the structural matcher's element sequence would be more robust.
 
 ## 6. Testing Strategy
 
 | Test | Type | What it verifies |
 |------|------|-----------------|
 | `IntentStructure.matches()` unit tests | Unit | Element-kind sequence, verb lemma, and slot count comparison |
-| `CrossNamespaceTransferObserver` unit tests | Unit | Pattern reconstruction, variable remapping, governance skip, rejection skip, collision skip |
-| `Pattern reconstruction` edge cases | Unit | Longest-first replacement, multi-variable remapping, identical variable names |
-| `Rejection set` integration | Integration | Store rejection, verify subsequent transfer skipped, verify source namespace unaffected |
+| `CrossNamespaceTransferObserver` unit tests | Unit | Pattern reconstruction, variable remapping, governance skip, rejection skip, collision skip, target variable constraints for collision detection |
+| `Pattern reconstruction` edge cases | Unit | Longest-first replacement, multi-variable remapping, identical variable names, validation rejects incomplete reconstructions |
+| `Pattern reconstruction with patternIndex` | Unit | Correct StructuralSummary selected via patternIndex, not defaulting to first pattern |
+| `Rejection set` integration | Integration | Store rejection via `IntentFeedback.reject()`, verify subsequent transfer skipped, verify source namespace unaffected |
 | `End-to-end transfer` | Integration | Confirm variation in namespace A, verify pattern appears in structurally similar namespace B, verify it matches input in B |
-| `Governance exclusion` | Integration | Governed namespace does not receive transfers |
-| `CONFIRM band enforcement` | Integration | Transferred pattern matches at CONFIRM band, not AUTO_EXECUTE. After local confirmation, matches at normal band. |
-| `TransferredPatternBandAdjuster` unit tests | Unit | Band capping when `:transferred` entries exist, no capping when empty, removal on confirmation |
+| `Governance exclusion` | Integration | Governed namespace does not receive transfers. Governance accessed via `UnifiedTemplateRegistry.namespaceConfig()`. |
+| `CONFIRM band enforcement` | Integration | Transferred pattern matches at CONFIRM band, not AUTO_EXECUTE. Locally learned patterns for the same intent are unaffected. After local confirmation of the transferred pattern, it matches at normal band. |
+| `TransferredPatternBandAdjuster` unit tests | Unit | Band capping for specific matched pattern only (not all patterns for intent), no capping when pattern not in `:transferred`, removal on confirmation |
+| `BandAdjuster.andThen()` composition | Unit | Composition order: confirmation-based runs first, then transfer cap overrides. Transfer cap does not affect locally confirmed patterns. |
+| `Auxiliary corpus on-demand creation` | Unit | `:transferred` and `:rejections` corpora created via `resolveOrCreate()` on first use |
 | `Deregistration cleanup` | Integration | Deregister namespace, verify `:rejections` and `:transferred` corpora cleaned up |
 
 ## References
@@ -189,11 +225,22 @@ No new modules. No SPI changes to `VariationCorpus`, `ManagedVariationCorpus`, o
 - `TemplateSchema.java:39-59` — `StructuralSummary`, `ElementSummary` records
 - `ElementKind.java` — LITERAL, VARIABLE, CLAUSE enum
 - `NamespaceMatchConfig.java` — `governance()` flag
+- `UnifiedTemplateRegistry.java` — `schema()`, `schemas()`, `namespaces()` API (to gain `namespaceConfig()`)
+- `BandAdjuster.java` — `@FunctionalInterface` with `adjust()`, `identity()` (to gain `andThen()` and 5-arg overload)
+- `IntentFeedback.java` — `@FunctionalInterface` with `confirm()` (to gain default `reject()`)
+- `VariationCorpusRegistry.java` — `register()`, `resolve()`, `deregister()` (to gain `resolveOrCreate()`)
+- `IntentResolution.Resolved` — `intent`, `confidence`, `extractedFields` (to gain `patternIndex`)
+- `TemplateMatch.Matched.patternIndex()` — source of patternIndex flow
+- `TemplateBackedIntentNormaliser.java:67-82` — `resolveMatched()` (patternIndex → Resolved)
 - `AdaptiveTemplateRegistry.java:772-790` — `registerLearnedVariation()` (private, to be exposed package-private)
 - `AdaptiveTemplateRegistry.java:730-759` — `tryRegisterVariation()` (dual-write pattern, governance check, collision check)
 - `AdaptiveTemplateRegistry.java:199-213` — `deregister()` (cleanup pattern for `:synonyms`)
 - `TemplateBackedIntentFeedback.java:36-64` — `confirm()` (event source)
-- `CollisionDetector.detect()` — global collision detection
-- `IntentResolution.Resolved.extractedFields()` — parameter values for pattern reconstruction
+- `CollisionDetector.detect()` — global collision detection (uses `sourceVariables` for test value substitution)
+- `NlpTemplateCompiler.compileSegment()` — creates LITERAL and CLAUSE elements (never VARIABLE)
+- `StructuralMatcher.captureClause()` — extracts field values by surface form, not lemma
+- `InMemoryManagedVariationCorpus` — in `variation-corpus` module, used for volatile auxiliary corpora
+- `ConfirmationBasedBandAdjuster` — existing band adjuster, chained via `andThen()` with new `TransferredPatternBandAdjuster`
+- `ReflexEvaluator.evaluateResolved()` — calls `bandAdjuster.adjust()` (to call 5-arg overload)
 - casehubio/platform#1052 — IntentNormaliser epic
 - `2026-12-08-intent-normaliser-design.md` — parent design spec §5 (learning loop)
