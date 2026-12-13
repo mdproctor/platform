@@ -48,5 +48,7 @@ public interface UnifiedTemplateRegistry {
         return match(namespaceName, input);
     }
 
-
+    default java.util.Optional<NamespaceMatchConfig> namespaceConfig(String namespaceName) {
+        return java.util.Optional.empty();
+    }
 }

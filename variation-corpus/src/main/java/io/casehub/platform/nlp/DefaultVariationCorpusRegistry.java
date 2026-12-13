@@ -7,6 +7,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 @ApplicationScoped
 public class DefaultVariationCorpusRegistry implements VariationCorpusRegistry {
@@ -31,5 +32,11 @@ public class DefaultVariationCorpusRegistry implements VariationCorpusRegistry {
     @Override
     public boolean deregister(String name) {
         return corpora.remove(name) != null;
+    }
+
+    @Override
+    public ManagedVariationCorpus resolveOrCreate(String name,
+            Supplier<ManagedVariationCorpus> factory) {
+        return corpora.computeIfAbsent(name, k -> factory.get());
     }
 }

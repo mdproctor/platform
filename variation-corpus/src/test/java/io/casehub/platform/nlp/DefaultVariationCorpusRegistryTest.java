@@ -48,4 +48,18 @@ class DefaultVariationCorpusRegistryTest {
     void deregisterUnknownReturnsFalse() {
         assertThat(registry.deregister("unknown")).isFalse();
     }
+
+    @Test
+    void resolveOrCreate_createsOnFirstCall() {
+        var corpus = registry.resolveOrCreate("test:transferred", InMemoryManagedVariationCorpus::new);
+        assertThat(corpus).isNotNull();
+        assertThat(registry.resolve("test:transferred")).isPresent();
+    }
+
+    @Test
+    void resolveOrCreate_returnsSameOnSecondCall() {
+        var first = registry.resolveOrCreate("test:transferred", InMemoryManagedVariationCorpus::new);
+        var second = registry.resolveOrCreate("test:transferred", InMemoryManagedVariationCorpus::new);
+        assertThat(first).isSameAs(second);
+    }
 }

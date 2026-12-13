@@ -8,4 +8,6 @@ package io.casehub.platform.api.nlp;
 public interface IntentFeedback {
 
     void confirm(IntentResolution.Resolved resolved, String originalText);
+
+    default void reject(IntentResolution.Resolved resolved, String originalText) {}
 }
