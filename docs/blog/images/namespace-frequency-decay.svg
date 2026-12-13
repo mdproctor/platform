@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 320" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 7" refX="10" refY="3.5" markerWidth="8" markerHeight="6" orient="auto-start-reverse">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="340" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Decay-Weighted Namespace Prioritisation</text>
+
+  <!-- Timeline -->
+  <line x1="40" y1="80" x2="640" y2="80" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="40" y="68" font-size="11" fill="#64748b">session traces →</text>
+
+  <!-- Trace boxes -->
+  <rect x="60" y="90" width="60" height="32" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="90" y="110" text-anchor="middle" font-size="11" fill="#1e40af">banking</text>
+  <text x="90" y="130" text-anchor="middle" font-size="10" fill="#64748b">×0.016</text>
+
+  <rect x="140" y="90" width="60" height="32" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="170" y="110" text-anchor="middle" font-size="11" fill="#1e40af">banking</text>
+  <text x="170" y="130" text-anchor="middle" font-size="10" fill="#64748b">×0.031</text>
+
+  <rect x="220" y="90" width="60" height="32" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="250" y="110" text-anchor="middle" font-size="11" fill="#1e40af">banking</text>
+  <text x="250" y="130" text-anchor="middle" font-size="10" fill="#64748b">×0.063</text>
+
+  <rect x="300" y="90" width="60" height="32" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="330" y="110" text-anchor="middle" font-size="11" fill="#1e40af">banking</text>
+  <text x="330" y="130" text-anchor="middle" font-size="10" fill="#64748b">×0.125</text>
+
+  <rect x="380" y="90" width="60" height="32" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="410" y="110" text-anchor="middle" font-size="11" fill="#1e40af">banking</text>
+  <text x="410" y="130" text-anchor="middle" font-size="10" fill="#64748b">×0.25</text>
+
+  <!-- Context switch -->
+  <rect x="470" y="90" width="60" height="32" rx="4" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="500" y="110" text-anchor="middle" font-size="11" fill="#166534">household</text>
+  <text x="500" y="130" text-anchor="middle" font-size="10" fill="#64748b">×0.5</text>
+
+  <rect x="550" y="90" width="60" height="32" rx="4" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="580" y="110" text-anchor="middle" font-size="11" fill="#166534">household</text>
+  <text x="580" y="130" text-anchor="middle" font-size="10" fill="#64748b">×1.0</text>
+
+  <!-- Scores -->
+  <rect x="100" y="180" width="200" height="50" rx="6" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="200" y="200" text-anchor="middle" font-size="12" font-weight="600" fill="#1e40af">banking</text>
+  <text x="200" y="218" text-anchor="middle" font-size="12" fill="#3b82f6">score = 0.484</text>
+
+  <rect x="380" y="180" width="200" height="50" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="480" y="200" text-anchor="middle" font-size="12" font-weight="600" fill="#166534">household</text>
+  <text x="480" y="218" text-anchor="middle" font-size="12" fill="#22c55e">score = 1.5</text>
+
+  <!-- Result -->
+  <line x1="340" y1="250" x2="340" y2="275" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="180" y="278" width="320" height="34" rx="6" fill="#f0fdf4" stroke="#22c55e" stroke-width="2"/>
+  <text x="340" y="300" text-anchor="middle" font-size="13" font-weight="600" fill="#166534">household tried first (1.5 > 0.484)</text>
+</svg>
