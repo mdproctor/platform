@@ -1,14 +1,13 @@
 package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.AtomicIntent;
-import io.casehub.platform.api.nlp.ParameterResolver;
-import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.casehub.platform.api.nlp.ConfidenceScore;
 import io.casehub.platform.api.nlp.IntentNormaliser;
 import io.casehub.platform.api.nlp.IntentRegistry;
 import io.casehub.platform.api.nlp.IntentResolution;
+import io.casehub.platform.api.nlp.ParameterResolver;
+import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.casehub.platform.api.nlp.ToolMapping;
-import io.casehub.platform.api.nlp.ToolMappingRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +18,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class ReflexEvaluatorTest {
 
@@ -250,6 +250,92 @@ class ReflexEvaluatorTest {
         assertInstanceOf(ReflexDecision.Execute.class, decision);
         assertEquals("500", ((ReflexDecision.Execute) decision).resolved().extractedFields().get("amount"));
     }
+
+
+    @Test
+    void emptyContextPreservesNamespaceOrder() {
+        var intentA = new AtomicIntent("action", NS, Set.of());
+        intentRegistry.register(intentA);
+        toolMappings.register(new ToolMapping("action", NS, "do_a", Map.of()));
+        normaliser.stub(NS, resolved(intentA, 0.98, Map.of()));
+
+        var intentB = new AtomicIntent("action", NS2, Set.of());
+        intentRegistry.register(intentB);
+        toolMappings.register(new ToolMapping("action", NS2, "do_b", Map.of()));
+        normaliser.stub(NS2, resolved(intentB, 0.98, Map.of()));
+
+        ReflexDecision decision = evaluator.evaluate("do action", List.of(NS, NS2), List.of());
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals(NS, ((ReflexDecision.Execute) decision).resolved().intent().namespace());
+    }
+
+    @Test
+    void recentNamespacePreferredOverConfiguredOrder() {
+        var intentA = new AtomicIntent("action", NS, Set.of());
+        intentRegistry.register(intentA);
+        toolMappings.register(new ToolMapping("action", NS, "do_a", Map.of()));
+        normaliser.stub(NS, resolved(intentA, 0.98, Map.of()));
+
+        var intentB = new AtomicIntent("action", NS2, Set.of());
+        intentRegistry.register(intentB);
+        toolMappings.register(new ToolMapping("action", NS2, "do_b", Map.of()));
+        normaliser.stub(NS2, resolved(intentB, 0.98, Map.of()));
+
+        var trace = new ResolutionTrace("prior", NS2, Map.of(), "ok");
+
+        ReflexDecision decision = evaluator.evaluate("do action",
+                                                     List.of(NS, NS2), List.of(trace));
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals(NS2, ((ReflexDecision.Execute) decision).resolved().intent().namespace());
+    }
+
+    @Test
+    void contextSwitchRecencyBeatsRawCount() {
+        var intentA = new AtomicIntent("action", NS, Set.of());
+        intentRegistry.register(intentA);
+        toolMappings.register(new ToolMapping("action", NS, "do_a", Map.of()));
+        normaliser.stub(NS, resolved(intentA, 0.98, Map.of()));
+
+        var intentB = new AtomicIntent("action", NS2, Set.of());
+        intentRegistry.register(intentB);
+        toolMappings.register(new ToolMapping("action", NS2, "do_b", Map.of()));
+        normaliser.stub(NS2, resolved(intentB, 0.98, Map.of()));
+
+        var traces = List.of(
+                new ResolutionTrace("a1", NS, Map.of(), "ok"),
+                new ResolutionTrace("a2", NS, Map.of(), "ok"),
+                new ResolutionTrace("a3", NS, Map.of(), "ok"),
+                new ResolutionTrace("a4", NS, Map.of(), "ok"),
+                new ResolutionTrace("a5", NS, Map.of(), "ok"),
+                new ResolutionTrace("b1", NS2, Map.of(), "ok"),
+                new ResolutionTrace("b2", NS2, Map.of(), "ok")
+                            );
+
+        ReflexDecision decision = evaluator.evaluate("do action",
+                                                     List.of(NS, NS2), traces);
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals(NS2, ((ReflexDecision.Execute) decision).resolved().intent().namespace());
+    }
+
+    @Test
+    void traceNamespaceNotInProvidedListIsIgnored() {
+        var intent = new AtomicIntent("action", NS, Set.of());
+        intentRegistry.register(intent);
+        toolMappings.register(new ToolMapping("action", NS, "do_a", Map.of()));
+        normaliser.stub(NS, resolved(intent, 0.98, Map.of()));
+
+        var trace = new ResolutionTrace("other", "unknown:ns", Map.of(), "ok");
+
+        ReflexDecision decision = evaluator.evaluate("do action",
+                                                     List.of(NS), List.of(trace));
+
+        assertInstanceOf(ReflexDecision.Execute.class, decision);
+        assertEquals(NS, ((ReflexDecision.Execute) decision).resolved().intent().namespace());
+    }
+
 
     private static IntentResolution.Resolved resolved(AtomicIntent intent, double score,
                                                        Map<String, String> fields) {
