@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -29,17 +28,18 @@ public class CrossNamespaceTransferObserver {
 
     private static final Logger LOG = Logger.getLogger(CrossNamespaceTransferObserver.class.getName());
 
-    private final AdaptiveTemplateRegistry registry;
+    private final UnifiedTemplateRegistry registry;
     private final VariationCorpusRegistry corpusRegistry;
-    private final Supplier<ManagedVariationCorpus> corpusFactory;
 
     @Inject
-    public CrossNamespaceTransferObserver(AdaptiveTemplateRegistry registry,
-                                          VariationCorpusRegistry corpusRegistry,
-                                          Supplier<ManagedVariationCorpus> corpusFactory) {
+    public CrossNamespaceTransferObserver(UnifiedTemplateRegistry registry,
+                                          VariationCorpusRegistry corpusRegistry) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.corpusRegistry = Objects.requireNonNull(corpusRegistry, "corpusRegistry");
-        this.corpusFactory = Objects.requireNonNull(corpusFactory, "corpusFactory");
+    }
+
+    private ManagedVariationCorpus createVolatileCorpus() {
+        return new VolatileCorpus();
     }
 
     public void onVariationConfirmed(@ObservesAsync VariationConfirmedEvent event) {
@@ -107,22 +107,22 @@ public class CrossNamespaceTransferObserver {
             if (remapped == null) continue;
 
             ManagedVariationCorpus rejections = corpusRegistry.resolveOrCreate(
-                    targetNs + ":rejections", corpusFactory);
+                    targetNs + ":rejections", this::createVolatileCorpus);
             if (rejections.lookup(remapped).isPresent() ||
                 rejections.variationsOf(targetSchema.templateName()).contains(remapped)) {
                 continue;
             }
 
-            String testInput = AdaptiveTemplateRegistry.computeHypothesis(remapped);
             List<CollisionDetector.Collision> collisions = CollisionDetector.detect(
-                    List.of(testInput), targetSchema.variables(),
+                    List.of(remapped), targetSchema.variables(),
                     targetNs, targetSchema.templateName(), registry);
             if (!collisions.isEmpty()) continue;
 
-            registry.registerLearnedVariationAndPersist(targetNs, targetSchema.templateName(), remapped);
+            if (!(registry instanceof AdaptiveTemplateRegistry adaptive)) continue;
+            adaptive.registerLearnedVariationAndPersist(targetNs, targetSchema.templateName(), remapped);
 
             ManagedVariationCorpus transferred = corpusRegistry.resolveOrCreate(
-                    targetNs + ":transferred", corpusFactory);
+                    targetNs + ":transferred", this::createVolatileCorpus);
             transferred.register(targetSchema.templateName(), Set.of(remapped));
 
             LOG.fine("Transferred pattern '" + remapped + "' to "
@@ -142,11 +142,11 @@ public class CrossNamespaceTransferObserver {
         String pattern = schema.patterns().get(event.patternIndex());
 
         ManagedVariationCorpus rejections = corpusRegistry.resolveOrCreate(
-                event.namespace() + ":rejections", corpusFactory);
+                event.namespace() + ":rejections", this::createVolatileCorpus);
         rejections.register(event.templateName(), Set.of(pattern));
 
         ManagedVariationCorpus transferred = corpusRegistry.resolveOrCreate(
-                event.namespace() + ":transferred", corpusFactory);
+                event.namespace() + ":transferred", this::createVolatileCorpus);
         transferred.remove(event.templateName(), pattern);
     }
 
@@ -200,5 +200,53 @@ public class CrossNamespaceTransferObserver {
             }
         }
         return vars;
+    }
+
+    private static final class VolatileCorpus implements ManagedVariationCorpus {
+        private final java.util.concurrent.ConcurrentHashMap<String, Set<String>> data = new java.util.concurrent.ConcurrentHashMap<>();
+        private final java.util.concurrent.ConcurrentHashMap<String, String> index = new java.util.concurrent.ConcurrentHashMap<>();
+        private volatile java.time.Instant lastUpdated;
+
+        @Override public Optional<String> lookup(String surfaceForm) {
+            String c = index.get(surfaceForm);
+            if (c != null) return Optional.of(c);
+            if (data.containsKey(surfaceForm)) return Optional.of(surfaceForm);
+            return Optional.empty();
+        }
+        @Override public void register(String canonical, Set<String> variations) {
+            data.merge(canonical, new java.util.HashSet<>(variations), (a, b) -> { a.addAll(b); return a; });
+            index.put(canonical, canonical);
+            for (String v : variations) index.put(v, canonical);
+            lastUpdated = java.time.Instant.now();
+        }
+        @Override public Set<String> variationsOf(String canonical) {
+            Set<String> v = data.get(canonical);
+            return v != null ? Set.copyOf(v) : Set.of();
+        }
+        @Override public int size() { return data.size(); }
+        @Override public boolean remove(String canonical, String surfaceForm) {
+            Set<String> v = data.get(canonical);
+            if (v == null) return false;
+            boolean removed = v.remove(surfaceForm);
+            if (removed) { index.remove(surfaceForm); lastUpdated = java.time.Instant.now(); }
+            return removed;
+        }
+        @Override public boolean removeCanonical(String canonical) {
+            Set<String> v = data.remove(canonical);
+            if (v == null) return false;
+            index.remove(canonical);
+            v.forEach(index::remove);
+            lastUpdated = java.time.Instant.now();
+            return true;
+        }
+        @Override public Set<String> allCanonicals() { return Set.copyOf(data.keySet()); }
+        @Override public Set<String> search(String query) {
+            String lq = query.toLowerCase();
+            Set<String> r = new java.util.HashSet<>();
+            data.keySet().stream().filter(k -> k.toLowerCase().contains(lq)).forEach(r::add);
+            index.keySet().stream().filter(k -> k.toLowerCase().contains(lq)).forEach(r::add);
+            return r;
+        }
+        @Override public java.time.Instant lastUpdated() { return lastUpdated; }
     }
 }
