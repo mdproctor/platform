@@ -268,6 +268,8 @@ Updated logic:
 
 If a clause resolves in multiple namespaces, the highest-priority namespace (from `prioritiseByFrequency`) wins.
 
+**Priority between Composed and Resolved:** If namespace A returns `Composed` (decomposed the utterance) and namespace B returns `Resolved` (matched the full text as a single intent), `Resolved` wins — a single-intent match in any namespace means decomposition was unnecessary. The evaluator checks for single-intent matches across all namespaces first (existing behavior), and only attempts cross-namespace clause merging if no namespace produced a `Resolved` or `Ambiguous` result for the full text. Band escalation applies to the final merged result — a clause with ESCALATE in any namespace kills the entire cross-namespace composition.
+
 ## 7. Learning loop integration
 
 When a `Composed` resolution is confirmed correct, each clause feeds into the existing variation learning infrastructure. No new stores.
