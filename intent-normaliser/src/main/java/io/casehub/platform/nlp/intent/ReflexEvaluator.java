@@ -9,12 +9,17 @@ import io.casehub.platform.api.nlp.ResolutionTrace;
 import io.casehub.platform.api.nlp.ToolMapping;
 import io.casehub.platform.api.nlp.ToolMappingRegistry;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 public class ReflexEvaluator {
+    private static final double DECAY = 0.5;
+
 
     private final IntentNormaliser normaliser;
     private final ToolMappingRegistry toolMappingRegistry;
@@ -47,10 +52,10 @@ public class ReflexEvaluator {
         Objects.requireNonNull(namespaces, "namespaces");
         Objects.requireNonNull(context, "context");
 
-        for (String namespace : namespaces) {
+        for (String namespace : prioritiseByFrequency(namespaces, context)) {
             IntentResolution resolution = normaliser.resolve(text, namespace);
-            ReflexDecision decision = evaluateResolution(resolution, namespace, context);
-            if (decision != null) return decision;
+            ReflexDecision   decision   = evaluateResolution(resolution, namespace, context);
+            if (decision != null) {return decision;}
         }
         return new ReflexDecision.Fallthrough();
     }
@@ -103,4 +108,22 @@ public class ReflexEvaluator {
         if (registered.isEmpty()) return true;
         return resolved.extractedFields().keySet().containsAll(registered.get().parameters());
     }
+
+    private static List<String> prioritiseByFrequency(List<String> namespaces,
+                                                      List<ResolutionTrace> context) {
+        if (context.isEmpty()) {return namespaces;}
+
+        Map<String, Double> scores = new HashMap<>();
+        int                 n      = context.size();
+        for (int i = 0; i < n; i++) {
+            String ns = context.get(i).namespace();
+            scores.merge(ns, Math.pow(DECAY, n - i - 1), Double::sum);
+        }
+
+        List<String> sorted = new ArrayList<>(namespaces);
+        sorted.sort(Comparator.comparingDouble(
+                (String ns) -> scores.getOrDefault(ns, 0.0)).reversed());
+        return sorted;
+    }
+
 }
