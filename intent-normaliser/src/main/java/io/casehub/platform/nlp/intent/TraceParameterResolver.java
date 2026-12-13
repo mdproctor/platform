@@ -18,6 +18,7 @@ import java.util.OptionalLong;
 @ApplicationScoped
 public class TraceParameterResolver implements ParameterResolver {
 
+    // Positive = divide by value; negative = multiply by abs(value)
     private static final Map<String, Long> FRACTION_DIVISORS = Map.of(
             "half", 2L,
             "double", -2L,

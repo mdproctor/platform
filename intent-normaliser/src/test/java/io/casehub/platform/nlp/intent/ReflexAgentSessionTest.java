@@ -235,19 +235,32 @@ class ReflexAgentSessionTest {
 
     @Test
     void clearResetsAccumulatedTraces() {
+        var contextCapture = new java.util.concurrent.atomic.AtomicReference<List<ResolutionTrace>>();
+
+        var intentRegistry = new ReflexEvaluatorTest.SimpleIntentRegistry();
+        var contextEvaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
+                (fields, context) -> { contextCapture.set(List.copyOf(context)); return fields; });
+
         var intent = new AtomicIntent("check-balance", NS, Set.of());
+        intentRegistry.register(intent);
         toolMappings.register(new ToolMapping("check-balance", NS, "get_balance", Map.of()));
         normaliser.stub(NS, new IntentResolution.Resolved(
                 intent, ConfidenceScore.of(0.98), Map.of()));
 
         ToolExecutor executor = (name, argsJson) -> "done";
-        var session = new ReflexAgentSession(delegateSession, evaluator, NAMESPACES, executor);
+        var session = new ReflexAgentSession(delegateSession, contextEvaluator, NAMESPACES, executor);
 
         session.query("check balance").collect().asList().await().atMost(Duration.ofSeconds(5));
         assertThat(delegateSession.injectedTraces).hasSize(1);
 
+        session.query("check balance again").collect().asList().await().atMost(Duration.ofSeconds(5));
+        assertThat(contextCapture.get()).hasSize(1);
+
         session.clear();
         assertThat(delegateSession.cleared).isTrue();
+
+        session.query("check balance after clear").collect().asList().await().atMost(Duration.ofSeconds(5));
+        assertThat(contextCapture.get()).isEmpty();
     }
 
     static class RecordingAgentSession implements AgentSession {
