@@ -108,6 +108,7 @@ class ReflexAgentSession implements AgentSession {
         delegate.clear();
     }
 
+    // Forwarded to delegate only — does not accumulate locally for parameter resolution.
     @Override
     public void inject(ResolutionTrace trace) {
         delegate.inject(trace);
