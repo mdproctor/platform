@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="420" fill="#fafafa" rx="8"/>
+
+  <!-- Namespace A box -->
+  <rect x="30" y="30" width="200" height="150" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="130" y="52" text-anchor="middle" font-weight="600" fill="#0284c7" font-size="14">household</text>
+  <text x="130" y="80" text-anchor="middle" fill="#334155" font-size="12">cancel-appointment</text>
+  <text x="130" y="100" text-anchor="middle" fill="#64748b" font-size="11">{appointmentId}</text>
+  <rect x="50" y="115" width="160" height="28" rx="4" fill="#bfdbfe" stroke="#3b82f6" stroke-width="1"/>
+  <text x="130" y="134" text-anchor="middle" fill="#1e40af" font-size="11">"cancel my dentist appt"</text>
+  <text x="130" y="162" text-anchor="middle" fill="#16a34a" font-size="11" font-weight="600">✓ confirmed</text>
+
+  <!-- Arrow from A to event -->
+  <line x1="230" y1="105" x2="290" y2="105" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Event box -->
+  <rect x="295" y="60" width="130" height="90" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="360" y="82" text-anchor="middle" font-weight="600" fill="#92400e" font-size="11">VariationConfirmed</text>
+  <text x="360" y="100" text-anchor="middle" fill="#78350f" font-size="10">Event</text>
+  <text x="360" y="120" text-anchor="middle" fill="#92400e" font-size="10">@ObservesAsync</text>
+  <text x="360" y="138" text-anchor="middle" fill="#92400e" font-size="10">patternIndex: 2</text>
+
+  <!-- Arrow from event to observer -->
+  <line x1="360" y1="150" x2="360" y2="195" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Observer box -->
+  <rect x="250" y="200" width="220" height="100" rx="6" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="360" y="222" text-anchor="middle" font-weight="600" fill="#166534" font-size="12">CrossNamespaceTransferObserver</text>
+  <text x="360" y="244" text-anchor="middle" fill="#334155" font-size="11">1. IntentStructure match</text>
+  <text x="360" y="262" text-anchor="middle" fill="#334155" font-size="11">2. Reconstruct pattern</text>
+  <text x="360" y="280" text-anchor="middle" fill="#334155" font-size="11">3. Remap variables</text>
+
+  <!-- Arrow from observer to Namespace B -->
+  <line x1="470" y1="250" x2="500" y2="250" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Namespace B box -->
+  <rect x="505" y="30" width="200" height="150" rx="6" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+  <text x="605" y="52" text-anchor="middle" font-weight="600" fill="#db2777" font-size="14">billing</text>
+  <text x="605" y="80" text-anchor="middle" fill="#334155" font-size="12">cancel-subscription</text>
+  <text x="605" y="100" text-anchor="middle" fill="#64748b" font-size="11">{subscriptionId}</text>
+  <rect x="525" y="115" width="160" height="28" rx="4" fill="#fce7f3" stroke="#ec4899" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="605" y="134" text-anchor="middle" fill="#9d174d" font-size="11">"cancel my ${subscriptionId}"</text>
+  <text x="605" y="162" text-anchor="middle" fill="#d97706" font-size="11" font-weight="600">CONFIRM band</text>
+
+  <!-- Safety checks -->
+  <rect x="505" y="200" width="200" height="100" rx="6" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="605" y="222" text-anchor="middle" font-weight="600" fill="#9a3412" font-size="12">Safety Checks</text>
+  <text x="605" y="244" text-anchor="middle" fill="#334155" font-size="11">✓ governance exclusion</text>
+  <text x="605" y="262" text-anchor="middle" fill="#334155" font-size="11">✓ rejection set</text>
+  <text x="605" y="280" text-anchor="middle" fill="#334155" font-size="11">✓ collision detection</text>
+
+  <!-- Bottom: band capping -->
+  <rect x="150" y="340" width="420" height="60" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="360" y="362" text-anchor="middle" font-weight="600" fill="#5b21b6" font-size="12">TransferredPatternBandAdjuster</text>
+  <text x="360" y="382" text-anchor="middle" fill="#334155" font-size="11">Caps transferred patterns at CONFIRM until locally confirmed → then AUTO_EXECUTE</text>
+
+  <!-- Arrow from observer to band adjuster -->
+  <line x1="360" y1="300" x2="360" y2="335" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
+</svg>
