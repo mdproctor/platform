@@ -1,5 +1,6 @@
 package io.casehub.platform.nlp.intent;
 
+import io.casehub.platform.api.nlp.BandAdjustmentContext;
 import io.casehub.platform.api.nlp.BandAdjustmentConfig;
 import io.casehub.platform.api.nlp.ConfirmationDecision;
 import io.casehub.platform.api.nlp.ConfirmationRecord;
@@ -30,23 +31,23 @@ class ConfirmationBasedBandAdjusterTest {
 
     @Test
     void noHistoryReturnsBaseBand() {
-        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
-        assertEquals(AUTO_EXECUTE, adjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
-        assertEquals(ESCALATE, adjuster.adjust(ESCALATE, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
+        assertEquals(AUTO_EXECUTE, adjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
+        assertEquals(ESCALATE, adjuster.adjust(ESCALATE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
     void consecutiveConfirmationsPromoteConfirmToAutoExecute() {
         recordDecisions(5, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
     void insufficientConfirmationsDoNotPromote() {
         recordDecisions(4, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -55,7 +56,7 @@ class ConfirmationBasedBandAdjusterTest {
         recordDecisions(1, ConfirmationDecision.REJECTED);
         recordDecisions(4, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -64,14 +65,14 @@ class ConfirmationBasedBandAdjusterTest {
         recordDecisions(1, ConfirmationDecision.REJECTED);
         recordDecisions(5, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
     void singleRejectionDemotesAutoExecuteToConfirm() {
         recordDecisions(1, ConfirmationDecision.REJECTED);
 
-        assertEquals(CONFIRM, adjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, adjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -80,7 +81,7 @@ class ConfirmationBasedBandAdjusterTest {
         recordDecisions(1, ConfirmationDecision.REJECTED);
         recordDecisions(2, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(CONFIRM, adjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, adjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -88,15 +89,15 @@ class ConfirmationBasedBandAdjusterTest {
         recordDecisions(1, ConfirmationDecision.REJECTED);
         recordDecisions(5, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(AUTO_EXECUTE, adjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
+        assertEquals(AUTO_EXECUTE, adjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
     void threeRejectionsEscalateRegardlessOfBaseBand() {
         recordDecisions(3, ConfirmationDecision.REJECTED);
 
-        assertEquals(ESCALATE, adjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
-        assertEquals(ESCALATE, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(ESCALATE, adjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
+        assertEquals(ESCALATE, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -107,14 +108,14 @@ class ConfirmationBasedBandAdjusterTest {
         recordDecisions(1, ConfirmationDecision.REJECTED);
         recordDecisions(1, ConfirmationDecision.REJECTED);
 
-        assertEquals(ESCALATE, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(ESCALATE, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
     void escalateBaseBandStaysEscalateEvenWithConfirmations() {
         recordDecisions(5, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(ESCALATE, adjuster.adjust(ESCALATE, PRINCIPAL, INTENT, NS));
+        assertEquals(ESCALATE, adjuster.adjust(ESCALATE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -128,14 +129,14 @@ class ConfirmationBasedBandAdjusterTest {
                     ConfirmationDecision.CONFIRMED, Instant.now()));
         }
 
-        assertEquals(CONFIRM, adjusterStrict.adjust(CONFIRM, PRINCIPAL, INTENT, "high-risk"));
+        assertEquals(CONFIRM, adjusterStrict.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, "high-risk")));
 
         for (int i = 0; i < 5; i++) {
             store.record(new ConfirmationRecord(PRINCIPAL, INTENT, "high-risk",
                     ConfirmationDecision.CONFIRMED, Instant.now()));
         }
 
-        assertEquals(AUTO_EXECUTE, adjusterStrict.adjust(CONFIRM, PRINCIPAL, INTENT, "high-risk"));
+        assertEquals(AUTO_EXECUTE, adjusterStrict.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, "high-risk")));
     }
 
     @Test
@@ -145,23 +146,23 @@ class ConfirmationBasedBandAdjusterTest {
 
         recordDecisions(2, ConfirmationDecision.REJECTED);
 
-        assertEquals(ESCALATE, adjusterStrict.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(ESCALATE, adjusterStrict.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
     void differentPrincipalsAreIndependent() {
         recordDecisions(5, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
-        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, "user-2", INTENT, NS));
+        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
+        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, new BandAdjustmentContext("user-2", INTENT, NS)));
     }
 
     @Test
     void differentIntentsAreIndependent() {
         recordDecisions(5, ConfirmationDecision.CONFIRMED);
 
-        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
-        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, PRINCIPAL, "other-intent", NS));
+        assertEquals(AUTO_EXECUTE, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
+        assertEquals(CONFIRM, adjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, "other-intent", NS)));
     }
 
     @Test
@@ -173,7 +174,7 @@ class ConfirmationBasedBandAdjusterTest {
         store.record(new ConfirmationRecord(PRINCIPAL, INTENT, NS,
                                             ConfirmationDecision.CONFIRMED, now.minus(java.time.Duration.ofDays(31))));
 
-        assertEquals(CONFIRM, decayAdjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, decayAdjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -185,7 +186,7 @@ class ConfirmationBasedBandAdjusterTest {
         store.record(new ConfirmationRecord(PRINCIPAL, INTENT, NS,
                                             ConfirmationDecision.CONFIRMED, now.minus(java.time.Duration.ofDays(29))));
 
-        assertEquals(AUTO_EXECUTE, decayAdjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
+        assertEquals(AUTO_EXECUTE, decayAdjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -197,7 +198,7 @@ class ConfirmationBasedBandAdjusterTest {
         store.record(new ConfirmationRecord(PRINCIPAL, INTENT, NS,
                                             ConfirmationDecision.CONFIRMED, now.minus(java.time.Duration.ofDays(60))));
 
-        assertEquals(CONFIRM, decayAdjuster.adjust(CONFIRM, PRINCIPAL, INTENT, NS));
+        assertEquals(CONFIRM, decayAdjuster.adjust(CONFIRM, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
     @Test
@@ -210,7 +211,7 @@ class ConfirmationBasedBandAdjusterTest {
         store.record(new ConfirmationRecord(PRINCIPAL, INTENT, NS,
                                             ConfirmationDecision.CONFIRMED, now.minus(java.time.Duration.ofDays(365))));
 
-        assertEquals(AUTO_EXECUTE, decayAdjuster.adjust(AUTO_EXECUTE, PRINCIPAL, INTENT, NS));
+        assertEquals(AUTO_EXECUTE, decayAdjuster.adjust(AUTO_EXECUTE, new BandAdjustmentContext(PRINCIPAL, INTENT, NS)));
     }
 
 

@@ -57,7 +57,7 @@ class ReflexEvaluatorBandAdjusterTest {
         toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
         normaliser.stub(NS, resolved(intent, 0.98, Map.of("amount", "500")));
 
-        BandAdjuster demoteAlways = (band, pid, name, ns) -> CONFIRM;
+        BandAdjuster demoteAlways = (band, ctx) -> CONFIRM;
         var evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
                 (fields, ctx) -> fields, demoteAlways);
 
@@ -74,7 +74,7 @@ class ReflexEvaluatorBandAdjusterTest {
         toolMappings.register(new ToolMapping("greet", NS, "say_hello", Map.of()));
         normaliser.stub(NS, resolved(intent, 0.85, Map.of()));
 
-        BandAdjuster promoteAlways = (band, pid, name, ns) -> AUTO_EXECUTE;
+        BandAdjuster promoteAlways = (band, ctx) -> AUTO_EXECUTE;
         var evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
                 (fields, ctx) -> fields, promoteAlways);
 
@@ -89,7 +89,7 @@ class ReflexEvaluatorBandAdjusterTest {
         intentRegistry.register(intent);
         normaliser.stub(NS, resolved(intent, 0.98, Map.of()));
 
-        BandAdjuster escalateAlways = (band, pid, name, ns) -> ESCALATE;
+        BandAdjuster escalateAlways = (band, ctx) -> ESCALATE;
         var evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
                 (fields, ctx) -> fields, escalateAlways);
 
@@ -105,7 +105,7 @@ class ReflexEvaluatorBandAdjusterTest {
         toolMappings.register(new ToolMapping("greet", NS, "say_hello", Map.of()));
         normaliser.stub(NS, resolved(intent, 0.98, Map.of()));
 
-        BandAdjuster shouldNotBeCalled = (band, pid, name, ns) -> {
+        BandAdjuster shouldNotBeCalled = (band, ctx) -> {
             throw new AssertionError("adjuster should not be called without principalId");
         };
         var evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
@@ -123,7 +123,7 @@ class ReflexEvaluatorBandAdjusterTest {
         toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
         normaliser.stub(NS, resolved(intent, 0.85, Map.of("amount", "500")));
 
-        BandAdjuster promoteAlways = (band, pid, name, ns) -> AUTO_EXECUTE;
+        BandAdjuster promoteAlways = (band, ctx) -> AUTO_EXECUTE;
         var evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,
                 (fields, ctx) -> fields, promoteAlways);
 
@@ -141,11 +141,11 @@ class ReflexEvaluatorBandAdjusterTest {
         toolMappings.register(new ToolMapping("transfer", NS, "do_transfer", Map.of()));
         normaliser.stub(NS, resolved(intent, 0.98, Map.of()));
 
-        BandAdjuster capturer = (band, pid, name, ns) -> {
+        BandAdjuster capturer = (band, ctx) -> {
             assertEquals(AUTO_EXECUTE, band);
-            assertEquals(PRINCIPAL, pid);
-            assertEquals("transfer", name);
-            assertEquals(NS, ns);
+            assertEquals(PRINCIPAL, ctx.principalId());
+            assertEquals("transfer", ctx.intentName());
+            assertEquals(NS, ctx.namespace());
             return band;
         };
         var evaluator = new ReflexEvaluator(normaliser, toolMappings, intentRegistry,

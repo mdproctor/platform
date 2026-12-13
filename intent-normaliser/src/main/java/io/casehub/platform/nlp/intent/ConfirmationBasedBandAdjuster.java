@@ -1,5 +1,6 @@
 package io.casehub.platform.nlp.intent;
 
+import io.casehub.platform.api.nlp.BandAdjustmentContext;
 import io.casehub.platform.api.nlp.BandAdjuster;
 import io.casehub.platform.api.nlp.BandAdjustmentConfig;
 import io.casehub.platform.api.nlp.ConfidenceScore.ConfidenceBand;
@@ -33,12 +34,11 @@ public class ConfirmationBasedBandAdjuster implements BandAdjuster {
 
 
     @Override
-    public ConfidenceBand adjust(ConfidenceBand baseBand, String principalId,
-                                 String intentName, String namespace) {
-        var config     = configByNamespace.apply(namespace);
+    public ConfidenceBand adjust(ConfidenceBand baseBand, BandAdjustmentContext context) {
+        var config     = configByNamespace.apply(context.namespace());
         int windowSize = Math.max(config.promotionThreshold(), config.escalationThreshold());
         List<ConfirmationRecord> decisions = historyStore.lastDecisions(
-                principalId, intentName, namespace, windowSize);
+                context.principalId(), context.intentName(), context.namespace(), windowSize);
 
         if (decisions.isEmpty()) {return baseBand;}
 

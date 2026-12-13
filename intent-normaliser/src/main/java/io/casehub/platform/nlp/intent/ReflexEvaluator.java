@@ -1,6 +1,7 @@
 package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.AtomicIntent;
+import io.casehub.platform.api.nlp.BandAdjustmentContext;
 import io.casehub.platform.api.nlp.BandAdjuster;
 import io.casehub.platform.api.nlp.CalibrationState;
 import io.casehub.platform.api.nlp.CalibrationStore;
@@ -125,7 +126,7 @@ public class ReflexEvaluator {
                 effectiveBand = rescored.band();
             }
             effectiveBand = bandAdjuster.adjust(
-                    effectiveBand, principalId, resolved.intent().name(), namespace);
+                    effectiveBand, new BandAdjustmentContext(principalId, resolved.intent().name(), namespace));
         }
 
         return switch (effectiveBand) {

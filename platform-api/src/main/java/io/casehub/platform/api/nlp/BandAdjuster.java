@@ -5,10 +5,13 @@ import io.casehub.platform.api.nlp.ConfidenceScore.ConfidenceBand;
 @FunctionalInterface
 public interface BandAdjuster {
 
-    ConfidenceBand adjust(ConfidenceBand baseBand, String principalId,
-                          String intentName, String namespace);
+    ConfidenceBand adjust(ConfidenceBand baseBand, BandAdjustmentContext context);
 
     static BandAdjuster identity() {
-        return (band, principalId, intentName, namespace) -> band;
+        return (band, ctx) -> band;
+    }
+
+    default BandAdjuster andThen(BandAdjuster after) {
+        return (band, ctx) -> after.adjust(this.adjust(band, ctx), ctx);
     }
 }
