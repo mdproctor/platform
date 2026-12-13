@@ -199,7 +199,10 @@ The conjunction vocabulary is English-only in this iteration. Multi-language ext
 2. Split at conjunction boundaries
 3. Trim whitespace from each clause
 4. If any clause is empty or very short (< 3 tokens), return empty — likely a bad split
-5. Return clauses with inferred mode
+5. If conjunctions indicate mixed modes (both SEQUENTIAL and UNORDERED detected), return empty — fall through to LLM decomposition (§3.3)
+6. Return clauses with inferred mode
+
+**Mixed-mode rejection (step 5):** An utterance like "transfer £100 then pay Expedia and lock the door" contains both "then" (SEQUENTIAL) and "and" (UNORDERED). `CompositionMode` is a single enum per composition — it cannot express per-edge ordering constraints (clause 1→2 sequential, clause 2∥3 unordered). The syntactic splitter rejects these cases; the LLM can reason about ordering semantics and produce a single coherent mode for the overall composition, or the execution orchestration layer (casehubio/platform#1155) can introduce a richer DAG-based ordering model if needed.
 
 ### 4.4 Validation
 
@@ -251,7 +254,10 @@ Key constraints in the prompt:
 
 ### 5.2 Error handling
 
-LLM timeout, malformed JSON, or empty response → return empty. The decorator falls back to the original resolution from step 1. Same pattern as `CompositionEvaluator.evaluate()`.
+- **LLM timeout, malformed JSON, or empty response** → return empty (LLM failure). Same pattern as `CompositionEvaluator.evaluate()`.
+- **LLM returns fewer than 2 clauses** → return empty (no multi-intent structure found). This is not an error — the LLM correctly determined the utterance has no decomposable structure. The decomposer validates `clauses.size() >= 2` before returning a result, so this never reaches the `Composed` constructor's size check.
+
+The decorator falls back to the original resolution from step 1 in both cases. Error logging distinguishes the two: LLM failure is `WARNING` level (indicates an infrastructure or prompt problem); fewer-than-2 clauses is `FINE` level (normal outcome for single-intent utterances that reached the LLM tier).
 
 ### 5.3 Configuration
 
