@@ -18,11 +18,12 @@ public class VariationSeedingObserver {
     private final java.util.function.Supplier<java.util.Optional<IntentVariationSeeder>> seederSupplier;
 
     @Inject
-    public VariationSeedingObserver(VariationCorpus corpus,
+    public VariationSeedingObserver(Instance<VariationCorpus> corpusInstance,
                                     Instance<IntentVariationSeeder> seederInstance) {
-        this(corpus, () -> seederInstance.isResolvable()
-                           ? java.util.Optional.of(seederInstance.get())
-                           : java.util.Optional.empty());
+        this(corpusInstance.isUnsatisfied() ? null : corpusInstance.get(),
+             () -> seederInstance.isResolvable()
+                   ? java.util.Optional.of(seederInstance.get())
+                   : java.util.Optional.empty());
     }
 
     /**
@@ -36,6 +37,7 @@ public class VariationSeedingObserver {
 
     public void onIntentRegistered(@Observes IntentRegisteredEvent event) {
         var intent = event.intent();
+        if (corpus == null) {return;}
         seederSupplier.get().ifPresent(seeder -> {
             if (!corpus.variationsOf(intent.name()).isEmpty()) {return;}
             try {

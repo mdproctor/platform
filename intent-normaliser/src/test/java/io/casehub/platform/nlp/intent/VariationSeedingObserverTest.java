@@ -58,6 +58,11 @@ class VariationSeedingObserverTest {
         return new VariationSeedingObserver(corpus, java.util.Optional::empty);
     }
 
+    private static VariationSeedingObserver observerNoCorpus(StubSeeder seeder) {
+        return new VariationSeedingObserver(null, () -> java.util.Optional.of(seeder));
+    }
+
+
     @Test
     void seeder_called_on_registration_and_variations_stored() {
         var corpus   = new StubCorpus();
@@ -95,4 +100,16 @@ class VariationSeedingObserverTest {
 
         assertEquals(1, seeder.callCount, "Seeder must be called only once (idempotent)");
     }
+
+    @Test
+    void no_corpus_is_a_noop() {
+        var seeder   = new StubSeeder();
+        var observer = observerNoCorpus(seeder);
+
+        observer.onIntentRegistered(new IntentRegisteredEvent(
+                new AtomicIntent("send-email", "comms", Set.of())));
+
+        assertEquals(0, seeder.callCount, "Seeder must not be called when no corpus is available");
+    }
+
 }
