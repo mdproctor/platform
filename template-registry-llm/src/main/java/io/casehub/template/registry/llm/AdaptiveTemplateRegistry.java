@@ -183,6 +183,9 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
                     for (String variation : corpus.variationsOf(templateName)) {
                         registerLearnedVariation(namespace.name(), templateName, variation);
                     }
+                    for (String templatePattern : corpus.allTemplates(templateName)) {
+                        registerLearnedVariation(namespace.name(), templateName, templatePattern);
+                    }
                 }
             });
             corpusRegistry.resolve(namespace.name() + ":synonyms").ifPresent(corpus -> {

@@ -127,7 +127,9 @@ public class InMemoryManagedVariationCorpus implements ManagedVariationCorpus {
 
     @Override
     public Set<String> allCanonicals() {
-        return Set.copyOf(canonicalToVariations.keySet());
+        var all = new java.util.HashSet<>(canonicalToVariations.keySet());
+        all.addAll(canonicalToTemplates.keySet());
+        return Set.copyOf(all);
     }
 
     @Override
