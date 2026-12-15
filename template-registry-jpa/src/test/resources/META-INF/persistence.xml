@@ -4,6 +4,7 @@
     <persistence-unit name="test-template-registry" transaction-type="RESOURCE_LOCAL">
         <class>io.casehub.template.registry.jpa.LearnedVariationEntity</class>
         <class>io.casehub.template.registry.jpa.ClassificationCacheEntity</class>
+        <class>io.casehub.template.registry.jpa.LearnedTemplateEntity</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
         <properties>
             <property name="jakarta.persistence.jdbc.driver" value="org.h2.Driver"/>
