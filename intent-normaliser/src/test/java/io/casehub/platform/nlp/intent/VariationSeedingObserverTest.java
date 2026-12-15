@@ -95,4 +95,16 @@ class VariationSeedingObserverTest {
 
         assertEquals(1, seeder.callCount, "Seeder must be called only once (idempotent)");
     }
+
+    @Test
+    void no_corpus_is_a_noop() {
+        var seeder   = new StubSeeder();
+        var observer = new VariationSeedingObserver(null, () -> java.util.Optional.of(seeder));
+
+        observer.onIntentRegistered(new IntentRegisteredEvent(
+                new AtomicIntent("book-flight", "travel", Set.of("destination"))));
+
+        assertEquals(0, seeder.callCount, "Seeder must not be called when no corpus is available");
+    }
+
 }
