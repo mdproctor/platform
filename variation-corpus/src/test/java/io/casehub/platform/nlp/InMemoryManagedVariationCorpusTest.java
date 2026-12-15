@@ -256,4 +256,64 @@ class InMemoryManagedVariationCorpusTest {
         var runningStat = stats.stream().filter(s -> s.surfaceForm().equals("running")).findFirst().orElseThrow();
         assertThat(runningStat.source()).isEqualTo("UNKNOWN");
     }
+
+    @Test
+    void registerTemplateAndRetrieve() {
+        corpus.registerTemplate("book-flight", "please {action} a {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        assertThat(corpus.allTemplates("book-flight")).containsExactly("please {action} a {destination}");
+    }
+
+    @Test
+    void allTemplatesReturnsEmptyForUnknownCanonical() {
+        assertThat(corpus.allTemplates("unknown")).isEmpty();
+    }
+
+    @Test
+    void registerTemplateMergesMultiplePatterns() {
+        corpus.registerTemplate("book-flight", "please {action} a {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        corpus.registerTemplate("book-flight", "can you {action} to {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        assertThat(corpus.allTemplates("book-flight")).containsExactlyInAnyOrder(
+                "please {action} a {destination}", "can you {action} to {destination}");
+    }
+
+    @Test
+    void registerTemplateDuplicatePatternIsIdempotent() {
+        corpus.registerTemplate("book-flight", "please {action} a {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        corpus.registerTemplate("book-flight", "please {action} a {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        assertThat(corpus.allTemplates("book-flight")).hasSize(1);
+    }
+
+    @Test
+    void removeTemplate() {
+        corpus.registerTemplate("book-flight", "please {action} a {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        corpus.registerTemplate("book-flight", "can you {action} to {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        assertThat(corpus.removeTemplate("book-flight", "please {action} a {destination}")).isTrue();
+        assertThat(corpus.allTemplates("book-flight")).containsExactly("can you {action} to {destination}");
+    }
+
+    @Test
+    void removeTemplateReturnsFalseForUnknown() {
+        assertThat(corpus.removeTemplate("book-flight", "nonexistent")).isFalse();
+    }
+
+    @Test
+    void templateDetailsOfReturnsFieldTypes() {
+        corpus.registerTemplate("book-flight", "please {action} a {destination}",
+                                java.util.Map.of("action", "VERB", "destination", "LOCATION"));
+        var details = corpus.templateDetailsOf("book-flight");
+        assertThat(details).hasSize(1);
+        assertThat(details.get(0).canonical()).isEqualTo("book-flight");
+        assertThat(details.get(0).pattern()).isEqualTo("please {action} a {destination}");
+        assertThat(details.get(0).fieldTypes()).containsEntry("action", "VERB")
+                                               .containsEntry("destination", "LOCATION");
+    }
+
+
 }
