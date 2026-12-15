@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-public class JpaTemplateStore {
+public class JpaTemplateStore implements io.casehub.template.registry.TemplateStore {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper                       MAPPER   = new ObjectMapper();
     private static final TypeReference<Map<String, String>> MAP_TYPE = new TypeReference<>() {};
 
     private final EntityManager em;
@@ -21,58 +21,58 @@ public class JpaTemplateStore {
         this.em = Objects.requireNonNull(em, "em");
     }
 
+    @Override
     public void save(String namespace, String canonical, String templatePattern,
                      Map<String, String> fieldTypes) {
         boolean exists = em.createQuery(
-                        "SELECT COUNT(e) FROM LearnedTemplateEntity e " +
-                        "WHERE e.namespace = :ns AND e.canonical = :c AND e.templatePattern = :tp",
-                        Long.class)
-                .setParameter("ns", namespace)
-                .setParameter("c", canonical)
-                .setParameter("tp", templatePattern)
-                .getSingleResult() > 0;
+                                   "SELECT COUNT(e) FROM LearnedTemplateEntity e " +
+                                   "WHERE e.namespace = :ns AND e.canonical = :c AND e.templatePattern = :tp",
+                                   Long.class)
+                           .setParameter("ns", namespace)
+                           .setParameter("c", canonical)
+                           .setParameter("tp", templatePattern)
+                           .getSingleResult() > 0;
         if (!exists) {
             var entity = new LearnedTemplateEntity();
-            entity.namespace = namespace;
-            entity.canonical = canonical;
+            entity.namespace       = namespace;
+            entity.canonical       = canonical;
             entity.templatePattern = templatePattern;
-            entity.fieldTypes = serialiseFieldTypes(fieldTypes);
-            entity.learnedAt = Instant.now();
+            entity.fieldTypes      = serialiseFieldTypes(fieldTypes);
+            entity.learnedAt       = Instant.now();
             em.persist(entity);
         }
     }
 
-    public List<LearnedTemplate> loadAll(String namespace) {
+    @Override
+    public List<io.casehub.template.registry.TemplateStore.LearnedTemplate> loadAll(String namespace) {
         return em.createQuery(
-                        "SELECT e FROM LearnedTemplateEntity e WHERE e.namespace = :ns",
-                        LearnedTemplateEntity.class)
-                .setParameter("ns", namespace)
-                .getResultList()
-                .stream()
-                .map(e -> new LearnedTemplate(e.namespace, e.canonical,
-                        e.templatePattern, deserialiseFieldTypes(e.fieldTypes), e.learnedAt))
-                .toList();
+                         "SELECT e FROM LearnedTemplateEntity e WHERE e.namespace = :ns",
+                         LearnedTemplateEntity.class)
+                 .setParameter("ns", namespace)
+                 .getResultList()
+                 .stream()
+                 .map(e -> new io.casehub.template.registry.TemplateStore.LearnedTemplate(e.namespace, e.canonical,
+                                                                                          e.templatePattern, deserialiseFieldTypes(e.fieldTypes), e.learnedAt))
+                 .toList();
     }
 
+    @Override
     public void delete(String namespace, String canonical, String templatePattern) {
         em.createQuery(
-                        "DELETE FROM LearnedTemplateEntity e " +
-                        "WHERE e.namespace = :ns AND e.canonical = :c AND e.templatePattern = :tp")
-                .setParameter("ns", namespace)
-                .setParameter("c", canonical)
-                .setParameter("tp", templatePattern)
-                .executeUpdate();
+                  "DELETE FROM LearnedTemplateEntity e " +
+                  "WHERE e.namespace = :ns AND e.canonical = :c AND e.templatePattern = :tp")
+          .setParameter("ns", namespace)
+          .setParameter("c", canonical)
+          .setParameter("tp", templatePattern)
+          .executeUpdate();
     }
 
+    @Override
     public void deleteAll(String namespace) {
         em.createQuery("DELETE FROM LearnedTemplateEntity e WHERE e.namespace = :ns")
-                .setParameter("ns", namespace)
-                .executeUpdate();
+          .setParameter("ns", namespace)
+          .executeUpdate();
     }
-
-    public record LearnedTemplate(String namespace, String canonical,
-                                  String templatePattern, Map<String, String> fieldTypes,
-                                  Instant learnedAt) {}
 
     private static String serialiseFieldTypes(Map<String, String> fieldTypes) {
         try {
