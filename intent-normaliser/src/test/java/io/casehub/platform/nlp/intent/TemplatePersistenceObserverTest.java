@@ -66,6 +66,25 @@ class TemplatePersistenceObserverTest {
         assertThat(corpus.allTemplates("book-flight")).isEmpty();
     }
 
+    @Test
+    void onStartup_loadsAllDiscoveredNamespaces() {
+        var corpus2 = new InMemoryManagedVariationCorpus();
+        registry.register("banking", corpus2);
+
+        store.templates.add(new TemplateStore.LearnedTemplate(
+                "travel", "book-flight", "please {action} a {dest}",
+                java.util.Map.of("action", "VERB", "dest", "LOCATION"), java.time.Instant.now()));
+        store.templates.add(new TemplateStore.LearnedTemplate(
+                "banking", "check-balance", "show my {account} balance",
+                java.util.Map.of("account", "NOUN"), java.time.Instant.now()));
+
+        observer.onStartup(null);
+
+        assertThat(corpus.allTemplates("book-flight")).contains("please {action} a {dest}");
+        assertThat(corpus2.allTemplates("check-balance")).contains("show my {account} balance");
+    }
+
+
     static class RecordingTemplateStore implements TemplateStore {
         final List<LearnedTemplate> saved = new ArrayList<>();
         final List<LearnedTemplate> templates = new ArrayList<>();

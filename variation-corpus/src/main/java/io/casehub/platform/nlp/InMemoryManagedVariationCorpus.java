@@ -199,9 +199,7 @@ public class InMemoryManagedVariationCorpus implements ManagedVariationCorpus {
     public boolean removeTemplate(String canonical, String templatePattern) {
         var templates = canonicalToTemplates.get(canonical);
         if (templates == null) {return false;}
-        boolean removed = templates.remove(templatePattern) != null;
-        if (templates.isEmpty()) {canonicalToTemplates.remove(canonical);}
-        return removed;
+        return templates.remove(templatePattern) != null;
     }
 
     @Override

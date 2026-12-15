@@ -38,6 +38,14 @@ public class TemplatePersistenceObserver {
         }
     }
 
+    public void onStartup(@jakarta.enterprise.event.Observes io.quarkus.runtime.StartupEvent event) {
+        if (templateStoreInstance.isUnsatisfied()) {return;}
+        for (String namespace : corpusRegistry.discover().keySet()) {
+            loadPersistedTemplates(namespace);
+        }
+    }
+
+
     public void loadPersistedTemplates(String namespace) {
         if (templateStoreInstance.isUnsatisfied()) return;
         try {
