@@ -56,3 +56,4 @@
 | [2026-12-14-mdp04-corpus-management-and-usage.md](2026-12-14-mdp04-corpus-management-and-usage.md) | 2026-12-14 | Variation corpus management API, provenance metadata, approval SPI, and usage stats |
 | [2026-12-15-mdp03-oauth-provider-management.md](2026-12-15-mdp03-oauth-provider-management.md) | 2026-12-15 | OAuth provider management — ProviderConfigStore SPI, generic Slack v2 fix, mock provider for dev/CI |
 | [2026-12-15-mdp01-observability-and-reactive-rules.md](2026-12-15-mdp01-observability-and-reactive-rules.md) | 2026-12-15 | Corpus health dashboard design and the playbook reactive rule language — tiered compilation from listeners to Drools CEP |
+| [2026-12-15-mdp04-the-no-op-that-ate-templates.md](2026-12-15-mdp04-the-no-op-that-ate-templates.md) | 2026-12-15 | Templates were silently dropped by a no-op default — fixed with in-memory storage, JPA persistence, and CDI write-behind |

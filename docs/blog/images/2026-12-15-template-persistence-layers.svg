@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="680" height="420" rx="8" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="340" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Template Persistence — Before and After</text>
+
+  <!-- BEFORE side -->
+  <rect x="20" y="48" width="300" height="165" rx="6" fill="#fef2f2" stroke="#fca5a5" stroke-dasharray="4,3"/>
+  <text x="170" y="68" text-anchor="middle" font-size="12" font-weight="600" fill="#991b1b">BEFORE — templates lost</text>
+
+  <rect x="40" y="82" width="260" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="170" y="104" text-anchor="middle" font-size="12" fill="#374151">TemplateBackedIntentFeedback</text>
+
+  <line x1="170" y1="116" x2="170" y2="136" stroke="#475569" marker-end="url(#arr)"/>
+  <text x="260" y="130" font-size="10" fill="#6b7280">corpus.registerTemplate()</text>
+
+  <rect x="40" y="140" width="260" height="34" rx="4" fill="#fff" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="170" y="162" text-anchor="middle" font-size="12" fill="#991b1b">VariationCorpus default → no-op</text>
+
+  <text x="170" y="198" text-anchor="middle" font-size="11" fill="#991b1b" font-style="italic">templates silently dropped</text>
+
+  <!-- AFTER side -->
+  <rect x="20" y="230" width="640" height="175" rx="6" fill="#f0fdf4" stroke="#86efac" stroke-dasharray="4,3"/>
+  <text x="340" y="250" text-anchor="middle" font-size="12" font-weight="600" fill="#166534">AFTER — templates stored and persisted</text>
+
+  <!-- Feedback fires event -->
+  <rect x="40" y="264" width="180" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="130" y="286" text-anchor="middle" font-size="11" fill="#374151">IntentFeedback.confirm()</text>
+
+  <!-- Two arrows from feedback -->
+  <line x1="220" y1="281" x2="290" y2="281" stroke="#059669" marker-end="url(#arr-g)"/>
+
+  <!-- In-memory corpus -->
+  <rect x="295" y="264" width="160" height="34" rx="4" fill="#dcfce7" stroke="#22c55e"/>
+  <text x="375" y="286" text-anchor="middle" font-size="11" fill="#166534">InMemoryCorpus</text>
+
+  <!-- CDI event arrow down -->
+  <line x1="130" y1="298" x2="130" y2="332" stroke="#059669" marker-end="url(#arr-g)"/>
+  <text x="135" y="320" font-size="10" fill="#059669">fireAsync</text>
+
+  <!-- Observer -->
+  <rect x="40" y="336" width="180" height="34" rx="4" fill="#dcfce7" stroke="#22c55e"/>
+  <text x="130" y="358" text-anchor="middle" font-size="11" fill="#166534">PersistenceObserver</text>
+
+  <!-- Arrow to JPA -->
+  <line x1="220" y1="353" x2="290" y2="353" stroke="#059669" marker-end="url(#arr-g)"/>
+  <text x="255" y="346" font-size="10" fill="#059669">save</text>
+
+  <!-- JPA store -->
+  <rect x="295" y="336" width="160" height="34" rx="4" fill="#dcfce7" stroke="#22c55e"/>
+  <text x="375" y="358" text-anchor="middle" font-size="11" fill="#166534">JpaTemplateStore</text>
+
+  <!-- Arrow to DB -->
+  <line x1="455" y1="353" x2="510" y2="353" stroke="#059669" marker-end="url(#arr-g)"/>
+
+  <!-- DB -->
+  <rect x="515" y="336" width="130" height="34" rx="4" fill="#f0fdf4" stroke="#22c55e"/>
+  <text x="580" y="358" text-anchor="middle" font-size="11" fill="#166534">learned_template</text>
+
+  <!-- Startup load arrow -->
+  <line x1="580" y1="336" x2="580" y2="298" stroke="#475569" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <line x1="580" y1="298" x2="460" y2="298" stroke="#475569" stroke-dasharray="4,3"/>
+  <line x1="460" y1="298" x2="460" y2="281" stroke="#475569" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <text x="530" y="310" font-size="10" fill="#6b7280">startup load</text>
+
+  <!-- BEFORE label on right -->
+  <rect x="360" y="80" width="280" height="128" rx="6" fill="#fff" stroke="#e5e7eb"/>
+  <text x="500" y="102" text-anchor="middle" font-size="12" font-weight="600" fill="#374151">The hidden no-op</text>
+  <text x="380" y="122" font-size="11" fill="#6b7280">VariationCorpus.registerTemplate()</text>
+  <text x="380" y="140" font-size="11" fill="#6b7280">had a default empty body.</text>
+  <text x="380" y="162" font-size="11" fill="#6b7280">InMemoryManagedVariationCorpus</text>
+  <text x="380" y="180" font-size="11" fill="#6b7280">never overrode it. Templates</text>
+  <text x="380" y="198" font-size="11" fill="#6b7280">were registered but silently lost.</text>
+</svg>
