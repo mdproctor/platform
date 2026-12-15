@@ -256,4 +256,58 @@ class InMemoryManagedVariationCorpusTest {
         var runningStat = stats.stream().filter(s -> s.surfaceForm().equals("running")).findFirst().orElseThrow();
         assertThat(runningStat.source()).isEqualTo("UNKNOWN");
     }
+
+    @Test
+    void registerTemplate_stores_and_retrieves_templates() {
+        corpus.registerTemplate("transfer", "transfer {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        assertThat(corpus.allTemplates("transfer")).containsExactly("transfer {amount} to {recipient}");
+    }
+
+    @Test
+    void registerTemplate_multiple_templates_for_same_canonical() {
+        corpus.registerTemplate("transfer", "transfer {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        corpus.registerTemplate("transfer", "send {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        assertThat(corpus.allTemplates("transfer")).containsExactlyInAnyOrder(
+                "transfer {amount} to {recipient}", "send {amount} to {recipient}");
+    }
+
+    @Test
+    void templateDetailsOf_returns_full_detail() {
+        corpus.registerTemplate("transfer", "transfer {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        var details = corpus.templateDetailsOf("transfer");
+        assertThat(details).hasSize(1);
+        assertThat(details.get(0).canonical()).isEqualTo("transfer");
+        assertThat(details.get(0).pattern()).isEqualTo("transfer {amount} to {recipient}");
+        assertThat(details.get(0).fieldTypes()).containsEntry("amount", "MONEY");
+        assertThat(details.get(0).fieldTypes()).containsEntry("recipient", "NAME");
+    }
+
+    @Test
+    void removeTemplate_removes_specific_pattern() {
+        corpus.registerTemplate("transfer", "transfer {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        corpus.registerTemplate("transfer", "send {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        boolean removed = corpus.removeTemplate("transfer", "transfer {amount} to {recipient}");
+        assertThat(removed).isTrue();
+        assertThat(corpus.allTemplates("transfer")).containsExactly("send {amount} to {recipient}");
+    }
+
+    @Test
+    void allTemplates_returns_empty_for_unknown_canonical() {
+        assertThat(corpus.allTemplates("unknown")).isEmpty();
+    }
+
+    @Test
+    void registerTemplate_is_idempotent() {
+        corpus.registerTemplate("transfer", "transfer {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        corpus.registerTemplate("transfer", "transfer {amount} to {recipient}",
+                                java.util.Map.of("amount", "MONEY", "recipient", "NAME"));
+        assertThat(corpus.allTemplates("transfer")).hasSize(1);
+    }
 }

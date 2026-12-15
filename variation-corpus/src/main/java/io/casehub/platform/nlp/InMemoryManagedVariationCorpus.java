@@ -19,6 +19,8 @@ public class InMemoryManagedVariationCorpus implements ManagedVariationCorpus {
     private final    java.time.Clock                        clock;
     private final    AtomicLong                             totalHitsCounter      = new AtomicLong();
     private volatile Instant                                lastUpdated;
+    private final    ConcurrentHashMap<String, ConcurrentHashMap<String, java.util.Map<String, String>>> canonicalToTemplates = new ConcurrentHashMap<>();
+
 
     public InMemoryManagedVariationCorpus() {
         this(java.time.Clock.systemUTC());
@@ -179,6 +181,39 @@ public class InMemoryManagedVariationCorpus implements ManagedVariationCorpus {
     public long totalHits() {
         return totalHitsCounter.get();
     }
+
+    @Override
+    public void registerTemplate(String canonical, String templatePattern,
+                                 java.util.Map<String, String> fieldTypes) {
+        canonicalToTemplates.computeIfAbsent(canonical, k -> new ConcurrentHashMap<>())
+                            .putIfAbsent(templatePattern, java.util.Map.copyOf(fieldTypes));
+        lastUpdated = clock.instant();
+    }
+
+    @Override
+    public Set<String> allTemplates(String canonical) {
+        var templates = canonicalToTemplates.get(canonical);
+        return templates == null ? Set.of() : Set.copyOf(templates.keySet());
+    }
+
+    @Override
+    public java.util.List<io.casehub.platform.api.nlp.TemplateDetail> templateDetailsOf(String canonical) {
+        var templates = canonicalToTemplates.get(canonical);
+        if (templates == null) {return java.util.List.of();}
+        return templates.entrySet().stream()
+                        .map(e -> new io.casehub.platform.api.nlp.TemplateDetail(canonical, e.getKey(), e.getValue()))
+                        .toList();
+    }
+
+    @Override
+    public boolean removeTemplate(String canonical, String templatePattern) {
+        var templates = canonicalToTemplates.get(canonical);
+        if (templates == null) {return false;}
+        boolean removed = templates.remove(templatePattern) != null;
+        if (removed) {lastUpdated = clock.instant();}
+        return removed;
+    }
+
 
     private static VariationHitStats toStats(String surfaceForm, HitRecord record) {
         return new VariationHitStats(surfaceForm, record.canonical,
