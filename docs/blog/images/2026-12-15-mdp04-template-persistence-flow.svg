@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="a2" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#475569" stroke-width="1.5"/>
+    </marker>
+    <marker id="a3" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#2563eb" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="380" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Template Persistence: Write Path + Read Path</text>
+
+  <!-- Write path label -->
+  <text x="260" y="52" text-anchor="middle" font-size="12" font-weight="600" fill="#475569">Write path (runtime learning)</text>
+
+  <!-- User confirms -->
+  <rect x="20" y="64" width="160" height="36" rx="6" fill="#fefce8" stroke="#fde047"/>
+  <text x="100" y="86" text-anchor="middle" fill="#854d0e" font-size="11">User confirms intent</text>
+
+  <line x1="180" y1="82" x2="220" y2="82" stroke="#475569" stroke-width="1.5" marker-end="url(#a2)"/>
+
+  <!-- TemplateBackedIntentFeedback -->
+  <rect x="222" y="64" width="200" height="36" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="322" y="80" text-anchor="middle" fill="#334155" font-size="10" font-weight="600">TemplateBackedIntentFeedback</text>
+  <text x="322" y="92" text-anchor="middle" fill="#64748b" font-size="9">derives template + fires event</text>
+
+  <!-- Two arrows from feedback -->
+  <line x1="322" y1="100" x2="140" y2="142" stroke="#475569" stroke-width="1.5" marker-end="url(#a2)"/>
+  <line x1="322" y1="100" x2="500" y2="142" stroke="#475569" stroke-width="1.5" marker-end="url(#a2)"/>
+
+  <!-- corpus.registerTemplate -->
+  <rect x="30" y="144" width="220" height="36" rx="6" fill="#e0f2fe" stroke="#7dd3fc"/>
+  <text x="140" y="160" text-anchor="middle" fill="#0c4a6e" font-size="10" font-weight="600">InMemoryManagedVariationCorpus</text>
+  <text x="140" y="172" text-anchor="middle" fill="#0c4a6e" font-size="9">registerTemplate() — in-memory</text>
+
+  <!-- CDI event observer -->
+  <rect x="390" y="144" width="220" height="36" rx="6" fill="#fdf4ff" stroke="#d8b4fe"/>
+  <text x="500" y="160" text-anchor="middle" fill="#6b21a8" font-size="10" font-weight="600">TemplatePersistenceObserver</text>
+  <text x="500" y="172" text-anchor="middle" fill="#6b21a8" font-size="9">@ObservesAsync → TemplateStore</text>
+
+  <line x1="500" y1="180" x2="500" y2="212" stroke="#475569" stroke-width="1.5" marker-end="url(#a2)"/>
+
+  <!-- JPA store -->
+  <rect x="410" y="214" width="180" height="36" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="500" y="230" text-anchor="middle" fill="#166534" font-size="10" font-weight="600">JpaTemplateStore</text>
+  <text x="500" y="244" text-anchor="middle" fill="#166534" font-size="9">learned_template table</text>
+
+  <!-- Divider -->
+  <line x1="20" y1="274" x2="740" y2="274" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="6,4"/>
+
+  <!-- Read path label -->
+  <text x="380" y="296" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">Read path (startup / namespace registration)</text>
+
+  <!-- Read path flow -->
+  <rect x="20" y="306" width="200" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="120" y="324" text-anchor="middle" fill="#1e40af" font-size="10">AdaptiveTemplateRegistry.register()</text>
+
+  <line x1="220" y1="320" x2="260" y2="320" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a3)"/>
+
+  <rect x="262" y="306" width="160" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="342" y="324" text-anchor="middle" fill="#1e40af" font-size="10">TemplateStore.loadAll()</text>
+
+  <line x1="422" y1="320" x2="462" y2="320" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a3)"/>
+
+  <rect x="464" y="306" width="160" height="28" rx="6" fill="#eff6ff" stroke="#93c5fd"/>
+  <text x="544" y="324" text-anchor="middle" fill="#1e40af" font-size="10">corpus.registerTemplate()</text>
+
+  <line x1="624" y1="320" x2="664" y2="320" stroke="#2563eb" stroke-width="1.5" marker-end="url(#a3)"/>
+
+  <rect x="666" y="306" width="80" height="28" rx="6" fill="#dcfce7" stroke="#86efac"/>
+  <text x="706" y="324" text-anchor="middle" fill="#166534" font-size="10" font-weight="600">matching</text>
+</svg>

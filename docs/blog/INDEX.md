@@ -56,3 +56,4 @@
 | [2026-12-14-mdp04-corpus-management-and-usage.md](2026-12-14-mdp04-corpus-management-and-usage.md) | 2026-12-14 | Variation corpus management API, provenance metadata, approval SPI, and usage stats |
 | [2026-12-15-mdp03-oauth-provider-management.md](2026-12-15-mdp03-oauth-provider-management.md) | 2026-12-15 | OAuth provider management — ProviderConfigStore SPI, generic Slack v2 fix, mock provider for dev/CI |
 | [2026-12-15-mdp01-observability-and-reactive-rules.md](2026-12-15-mdp01-observability-and-reactive-rules.md) | 2026-12-15 | Corpus health dashboard design and the playbook reactive rule language — tiered compilation from listeners to Drools CEP |
+| [2026-12-15-mdp04-bean-wiring-and-template-persistence.md](2026-12-15-mdp04-bean-wiring-and-template-persistence.md) | 2026-12-15 | Three CDI wiring fixes: MockProviderFactory SPI removes compile-scope leak, Instance<> injection tolerates missing beans, template persistence survives restarts |
