@@ -72,6 +72,7 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
     private final NliClassifier                                              nliClassifier;
     private final double                                                     entailmentThreshold;
     private final ConcurrentMap<String, List<String>>                        nliHypotheses      = new ConcurrentHashMap<>();
+    private final io.casehub.template.registry.TemplateStore                 templateStore;
 
 
     public AdaptiveTemplateRegistry(NlpTokenizerFactory tokenizerFactory,
@@ -161,7 +162,41 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
         this.executor                     = executor;
         this.nliClassifier                = nliClassifier;
         this.entailmentThreshold          = entailmentThreshold;
+        this.templateStore                = io.casehub.template.registry.TemplateStore.noOp();
     }
+
+    public AdaptiveTemplateRegistry(NlpTokenizerFactory tokenizerFactory,
+                                    LanguageFamilyRegistry familyRegistry,
+                                    Map<String, MatchingStrategy> strategies,
+                                    double scoreThreshold,
+                                    AdaptiveFallbackMatcher fallbackMatcher,
+                                    double confirmThreshold,
+                                    ClassificationCache classificationCache,
+                                    DenseEmbedder denseEmbedder,
+                                    double embeddingSimilarityThreshold,
+                                    io.casehub.template.registry.MessageFormatResolver resolver,
+                                    VariationCorpusRegistry corpusRegistry,
+                                    java.util.concurrent.ExecutorService executor,
+                                    NliClassifier nliClassifier,
+                                    double entailmentThreshold,
+                                    io.casehub.template.registry.TemplateStore templateStore) {
+        super(tokenizerFactory, familyRegistry, strategies, scoreThreshold, resolver);
+        this.tokenizerFactory             = tokenizerFactory;
+        this.localScoreThreshold          = scoreThreshold;
+        this.affinityThreshold            = DEFAULT_AFFINITY_THRESHOLD;
+        this.fallbackMatcher              = fallbackMatcher;
+        this.autoThreshold                = Math.max(confirmThreshold, 0.95);
+        this.confirmThreshold             = confirmThreshold;
+        this.classificationCache          = classificationCache;
+        this.denseEmbedder                = denseEmbedder;
+        this.embeddingSimilarityThreshold = embeddingSimilarityThreshold;
+        this.corpusRegistry               = corpusRegistry;
+        this.executor                     = executor;
+        this.nliClassifier                = nliClassifier;
+        this.entailmentThreshold          = entailmentThreshold;
+        this.templateStore                = templateStore != null ? templateStore : io.casehub.template.registry.TemplateStore.noOp();
+    }
+
 
     private void asyncStore(Runnable task) {
         if (executor != null) {
@@ -179,6 +214,9 @@ public class AdaptiveTemplateRegistry extends NlpTemplateRegistry {
         computeTemplateEmbeddings(namespace);
         if (corpusRegistry != null) {
             corpusRegistry.resolve(namespace.name()).ifPresent(corpus -> {
+                for (var lt : templateStore.loadAll(namespace.name())) {
+                    corpus.registerTemplate(lt.canonical(), lt.pattern(), lt.fieldTypes());
+                }
                 for (String templateName : corpus.allCanonicals()) {
                     for (String variation : corpus.variationsOf(templateName)) {
                         registerLearnedVariation(namespace.name(), templateName, variation);
