@@ -19,34 +19,37 @@ import java.util.List;
 
 public class ProviderConfigChangeListener {
 
-    private final ProviderConfigStore providerConfigStore;
-    private final OAuthHttpClient httpClient;
-    private final OAuthTokenStore tokenStore;
-    private final IdentityBindingStore bindingStore;
-    private final UserResolver userResolver;
-    private final AuthenticationEventListener eventListener;
-    private final AuthenticationRouterCore router;
+    private final ProviderConfigStore                                    providerConfigStore;
+    private final OAuthHttpClient                                        httpClient;
+    private final OAuthTokenStore                                        tokenStore;
+    private final IdentityBindingStore                                   bindingStore;
+    private final UserResolver                                           userResolver;
+    private final AuthenticationEventListener                            eventListener;
+    private final AuthenticationRouterCore                               router;
     private final List<OAuthProviderDefinitionLoader.ProviderDescriptor> discovered;
-    private final AuthnSpringProperties props;
+    private final AuthnSpringProperties                                  props;
+    private final io.casehub.platform.api.authn.MockProviderFactory      mockProviderFactory;
 
     public ProviderConfigChangeListener(ProviderConfigStore providerConfigStore,
-                                         OAuthHttpClient httpClient,
-                                         OAuthTokenStore tokenStore,
-                                         IdentityBindingStore bindingStore,
-                                         UserResolver userResolver,
-                                         AuthenticationEventListener eventListener,
-                                         AuthenticationRouterCore router,
-                                         List<OAuthProviderDefinitionLoader.ProviderDescriptor> discovered,
-                                         AuthnSpringProperties props) {
+                                        OAuthHttpClient httpClient,
+                                        OAuthTokenStore tokenStore,
+                                        IdentityBindingStore bindingStore,
+                                        UserResolver userResolver,
+                                        AuthenticationEventListener eventListener,
+                                        AuthenticationRouterCore router,
+                                        List<OAuthProviderDefinitionLoader.ProviderDescriptor> discovered,
+                                        AuthnSpringProperties props,
+                                        io.casehub.platform.api.authn.MockProviderFactory mockProviderFactory) {
         this.providerConfigStore = providerConfigStore;
-        this.httpClient = httpClient;
-        this.tokenStore = tokenStore;
-        this.bindingStore = bindingStore;
-        this.userResolver = userResolver;
-        this.eventListener = eventListener;
-        this.router = router;
-        this.discovered = discovered;
-        this.props = props;
+        this.httpClient          = httpClient;
+        this.tokenStore          = tokenStore;
+        this.bindingStore        = bindingStore;
+        this.userResolver        = userResolver;
+        this.eventListener       = eventListener;
+        this.router              = router;
+        this.discovered          = discovered;
+        this.props               = props;
+        this.mockProviderFactory = mockProviderFactory;
     }
 
     @EventListener
@@ -58,14 +61,14 @@ public class ProviderConfigChangeListener {
             if (Boolean.TRUE.equals(descriptor.mock())) {
                 var mi = descriptor.mockIdentity();
                 if (mi != null) {
-                    providers.add(new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider(
-                            descriptor.method(), descriptor.displayName(),
-                            social.containsKey(descriptor.method())
-                            ? social.get(descriptor.method()).getRedirectUri() : "http://localhost/callback",
-                            new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider.MockIdentity(
-                                    mi.externalId(), mi.email(), mi.name(),
-                                    mi.emailVerified() != null && mi.emailVerified()),
-                            descriptor.scopes() != null ? descriptor.scopes() : java.util.Set.of()));
+                    var redirectUri = social.containsKey(descriptor.method())
+                                      ? social.get(descriptor.method()).getRedirectUri() : "http://localhost/callback";
+                    mockProviderFactory.create(descriptor.method(), descriptor.displayName(), redirectUri,
+                                               new io.casehub.platform.api.authn.MockProviderFactory.MockIdentitySpec(
+                                                       mi.externalId(), mi.email(), mi.name(),
+                                                       mi.emailVerified() != null && mi.emailVerified()),
+                                               descriptor.scopes() != null ? descriptor.scopes() : java.util.Set.of())
+                                       .ifPresent(providers::add);
                 }
                 continue;
             }

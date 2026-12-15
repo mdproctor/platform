@@ -103,7 +103,8 @@ public class AuthnBeans {
             UserStatusResolver userStatusResolver,
             io.casehub.platform.api.authn.ProviderConfigStore providerConfigStore,
             jakarta.enterprise.inject.Instance<AuthenticationProvider> additionalProviders,
-            @jakarta.inject.Named("discoveredOAuthProviders") List<OAuthProviderDefinitionLoader.ProviderDescriptor> discovered) {
+            @jakarta.inject.Named("discoveredOAuthProviders") List<OAuthProviderDefinitionLoader.ProviderDescriptor> discovered,
+            io.casehub.platform.api.authn.MockProviderFactory mockProviderFactory) {
         seedProviderConfig(config.social(), providerConfigStore);
 
         var providers = new ArrayList<AuthenticationProvider>();
@@ -137,14 +138,14 @@ public class AuthnBeans {
             if (Boolean.TRUE.equals(descriptor.mock())) {
                 var mi = descriptor.mockIdentity();
                 if (mi != null) {
-                    providers.add(new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider(
-                            descriptor.method(), descriptor.displayName(),
-                            config.social().containsKey(descriptor.method())
-                                    ? config.social().get(descriptor.method()).redirectUri() : "http://localhost/callback",
-                            new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider.MockIdentity(
-                                    mi.externalId(), mi.email(), mi.name(),
-                                    mi.emailVerified() != null && mi.emailVerified()),
-                            descriptor.scopes() != null ? descriptor.scopes() : Set.of()));
+                    var redirectUri = config.social().containsKey(descriptor.method())
+                                      ? config.social().get(descriptor.method()).redirectUri() : "http://localhost/callback";
+                    mockProviderFactory.create(descriptor.method(), descriptor.displayName(), redirectUri,
+                                               new io.casehub.platform.api.authn.MockProviderFactory.MockIdentitySpec(
+                                                       mi.externalId(), mi.email(), mi.name(),
+                                                       mi.emailVerified() != null && mi.emailVerified()),
+                                               descriptor.scopes() != null ? descriptor.scopes() : Set.of())
+                                       .ifPresent(providers::add);
                 }
                 continue;
             }
@@ -218,7 +219,8 @@ public class AuthnBeans {
             jakarta.enterprise.inject.Instance<AuthenticationProvider> additionalProviders,
             AuthenticationRouterCore router,
             @jakarta.inject.Named("discoveredOAuthProviders") List<OAuthProviderDefinitionLoader.ProviderDescriptor> discovered,
-            AuthnConfig config) {
+            AuthnConfig config,
+            io.casehub.platform.api.authn.MockProviderFactory mockProviderFactory) {
         var storeCredentials = providerConfigStore.all();
         var providers        = new ArrayList<AuthenticationProvider>();
 
@@ -229,19 +231,19 @@ public class AuthnBeans {
         config.webauthn().ifPresent(wc -> {
             WebAuthnConfig webAuthnConfig = new WebAuthnConfig() {
                 @Override
-                public String rpId()                  {return wc.rpId();}
+                public String rpId() {return wc.rpId();}
 
                 @Override
-                public String rpName()                {return wc.rpName();}
+                public String rpName() {return wc.rpName();}
 
                 @Override
-                public Set<String> allowedOrigins()   {return wc.allowedOrigins();}
+                public Set<String> allowedOrigins() {return wc.allowedOrigins();}
 
                 @Override
                 public long challengeTimeoutSeconds() {return wc.challengeTimeoutSeconds();}
 
                 @Override
-                public int challengeLength()          {return wc.challengeLength();}
+                public int challengeLength() {return wc.challengeLength();}
             };
             providers.add(new WebAuthnAuthenticationProvider(webAuthnConfig, credentialStore, userResolver));
         });
@@ -250,14 +252,14 @@ public class AuthnBeans {
             if (Boolean.TRUE.equals(descriptor.mock())) {
                 var mi = descriptor.mockIdentity();
                 if (mi != null) {
-                    providers.add(new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider(
-                            descriptor.method(), descriptor.displayName(),
-                            config.social().containsKey(descriptor.method())
-                            ? config.social().get(descriptor.method()).redirectUri() : "http://localhost/callback",
-                            new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider.MockIdentity(
-                                    mi.externalId(), mi.email(), mi.name(),
-                                    mi.emailVerified() != null && mi.emailVerified()),
-                            descriptor.scopes() != null ? descriptor.scopes() : Set.of()));
+                    var redirectUri = config.social().containsKey(descriptor.method())
+                                      ? config.social().get(descriptor.method()).redirectUri() : "http://localhost/callback";
+                    mockProviderFactory.create(descriptor.method(), descriptor.displayName(), redirectUri,
+                                               new io.casehub.platform.api.authn.MockProviderFactory.MockIdentitySpec(
+                                                       mi.externalId(), mi.email(), mi.name(),
+                                                       mi.emailVerified() != null && mi.emailVerified()),
+                                               descriptor.scopes() != null ? descriptor.scopes() : Set.of())
+                                       .ifPresent(providers::add);
                 }
                 continue;
             }

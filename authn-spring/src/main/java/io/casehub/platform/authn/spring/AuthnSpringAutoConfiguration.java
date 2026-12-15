@@ -155,7 +155,8 @@ public class AuthnSpringAutoConfiguration {
             UserResolver userResolver,
             AuthenticationEventListener eventListener,
             io.casehub.platform.api.authn.ProviderConfigStore providerConfigStore,
-            List<OAuthProviderDefinitionLoader.ProviderDescriptor> discoveredOAuthProviders) {
+            List<OAuthProviderDefinitionLoader.ProviderDescriptor> discoveredOAuthProviders,
+            io.casehub.platform.api.authn.MockProviderFactory mockProviderFactory) {
         seedProviderConfigFromSpringProps(props.getSocial(), providerConfigStore);
         var providers = new ArrayList<AuthenticationProvider>();
 
@@ -181,27 +182,27 @@ public class AuthnSpringAutoConfiguration {
         }
 
         var storeCredentials = providerConfigStore.all();
-        var social = props.getSocial();
+        var social           = props.getSocial();
         for (var descriptor : discoveredOAuthProviders) {
             if (Boolean.TRUE.equals(descriptor.mock())) {
                 var mi = descriptor.mockIdentity();
                 if (mi != null) {
-                    providers.add(new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider(
-                            descriptor.method(), descriptor.displayName(),
-                            social.containsKey(descriptor.method())
-                                    ? social.get(descriptor.method()).getRedirectUri() : "http://localhost/callback",
-                            new io.casehub.platform.authn.inmem.MockOAuthAuthenticationProvider.MockIdentity(
-                                    mi.externalId(), mi.email(), mi.name(),
-                                    mi.emailVerified() != null && mi.emailVerified()),
-                            descriptor.scopes() != null ? descriptor.scopes() : java.util.Set.of()));
+                    var redirectUri = social.containsKey(descriptor.method())
+                                      ? social.get(descriptor.method()).getRedirectUri() : "http://localhost/callback";
+                    mockProviderFactory.create(descriptor.method(), descriptor.displayName(), redirectUri,
+                                               new io.casehub.platform.api.authn.MockProviderFactory.MockIdentitySpec(
+                                                       mi.externalId(), mi.email(), mi.name(),
+                                                       mi.emailVerified() != null && mi.emailVerified()),
+                                               descriptor.scopes() != null ? descriptor.scopes() : java.util.Set.of())
+                                       .ifPresent(providers::add);
                 }
                 continue;
             }
             var creds = storeCredentials.get(descriptor.method());
             if (creds != null) {
-                var sc = social.get(descriptor.method());
+                var sc           = social.get(descriptor.method());
                 var configScopes = sc != null ? sc.getScopes() : null;
-                var definition = OAuthProviderDefinitionLoader.merge(descriptor, creds.clientId(), creds.clientSecret(), creds.redirectUri(), configScopes);
+                var definition   = OAuthProviderDefinitionLoader.merge(descriptor, creds.clientId(), creds.clientSecret(), creds.redirectUri(), configScopes);
                 if ("google".equals(descriptor.method())) {
                     providers.add(new GoogleAuthenticationProvider(definition, httpClient, tokenStore, bindingStore, userResolver, eventListener));
                 } else {
@@ -263,10 +264,17 @@ public class AuthnSpringAutoConfiguration {
             AuthenticationEventListener eventListener,
             AuthenticationRouterCore router,
             List<OAuthProviderDefinitionLoader.ProviderDescriptor> discoveredOAuthProviders,
-            AuthnSpringProperties props) {
+            AuthnSpringProperties props,
+            io.casehub.platform.api.authn.MockProviderFactory mockProviderFactory) {
         return new io.casehub.platform.authn.spring.ProviderConfigChangeListener(
                 providerConfigStore, httpClient, tokenStore, bindingStore, userResolver,
-                eventListener, router, discoveredOAuthProviders, props);
+                eventListener, router, discoveredOAuthProviders, props, mockProviderFactory);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public io.casehub.platform.api.authn.MockProviderFactory mockProviderFactory() {
+        return (method, displayName, redirectUri, identity, scopes) -> java.util.Optional.empty();
     }
 
 
