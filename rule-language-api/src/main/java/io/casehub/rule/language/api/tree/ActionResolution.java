@@ -1,5 +1,7 @@
 package io.casehub.rule.language.api.tree;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -14,7 +16,7 @@ public sealed interface ActionResolution {
                          String sourceText) implements ActionResolution {
         public McpNormalised {
             Objects.requireNonNull(toolName, "toolName");
-            parameterTemplate = parameterTemplate == null ? Map.of() : Map.copyOf(parameterTemplate);
+            parameterTemplate = parameterTemplate == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(parameterTemplate));
             Objects.requireNonNull(sourceText, "sourceText");
         }
     }

@@ -92,6 +92,7 @@ public final class RuleParser {
 
         var actions = new ArrayList<ActionResolution>();
         for (String line : thenLines) {
+            boolean diagAdded = false;
             ActionResolution resolved = switch (mode) {
                 case COMPILED -> {
                     var action = actionRegistry.resolve(line, scope);
@@ -102,12 +103,13 @@ public final class RuleParser {
                         diagnostics.add(new RuleDiagnostic(
                                 RuleDiagnosticReason.ACTION_NOT_RESOLVED, 0,
                                 "mcp-normalised mode requires an ActionResolver but none was provided"));
+                        diagAdded = true;
                         yield null;
                     }
                     yield mcpResolver.resolve(line, scope);
                 }
             };
-            if (resolved == null && !diagnostics.stream().anyMatch(d -> d.reason() == RuleDiagnosticReason.ACTION_NOT_RESOLVED)) {
+            if (resolved == null && !diagAdded) {
                 diagnostics.add(new RuleDiagnostic(
                         RuleDiagnosticReason.ACTION_NOT_RESOLVED, 0,
                         "Could not resolve action: " + line));
