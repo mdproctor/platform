@@ -71,3 +71,29 @@
 **Sources:** IntentResolution.java (sealed pattern), Action.java, RuleTree.java, ReflexEvaluator.java
 **Exploration:** quick
 **Status:** captured
+
+## D7: Resolver injection — ActionResolver strategy interface
+
+**Choice:** New `@FunctionalInterface ActionResolver` in rule-language-api. RuleParser takes `Optional<ActionResolver>`. Standard path uses ActionRegistry directly; mcp-normalised path delegates to an ActionResolver implementation that wraps IntentNormaliser+ToolMappingRegistry.
+**Alternatives:**
+- Constructor injection — RuleParser gets IntentNormaliser and ToolMappingRegistry as optional args. Couples rule-language to platform-api NLP types.
+- Callback on RuleTree — RuleParser stores raw thenLines, resolution is a post-parse step. Loses parse-time validation.
+**Rationale:** Keeps rule-language decoupled from platform-api NLP types. The strategy interface lives in rule-language-api (zero-dep). The implementation that wraps IntentNormaliser lives in a higher module.
+**Trade-offs:** One more interface, but it's a natural seam
+**Depends on:** D6 (sealed ActionResolution)
+**Sources:** RuleParser.java, ActionRegistry.java, IntentNormaliser.java
+**Exploration:** quick
+**Status:** captured
+
+## D8: DRL consequence — same channel, structured payload
+
+**Choice:** Emit mcp-normalised actions to the same `channels["actions"]` channel but with a structured JSON payload containing toolName, parameterTemplate, and binding values. The channel consumer distinguishes compiled vs mcp-normalised by payload shape.
+**Alternatives:**
+- Separate mcp-actions channel — clear separation but requires a new channel listener
+- Direct tool invocation in consequence — most direct but couples DRL to CDI
+**Rationale:** Reuses the existing action channel infrastructure. The consumer already handles string payloads; enriching to JSON is backward-compatible if the consumer checks for JSON shape.
+**Trade-offs:** Consumer must handle two payload shapes
+**Depends on:** D6 (sealed ActionResolution)
+**Sources:** DrlPlanner.java, DrlEmitter.java
+**Exploration:** quick
+**Status:** captured
