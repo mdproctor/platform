@@ -2,8 +2,8 @@ package io.casehub.rule.language;
 
 import io.casehub.rule.language.api.*;
 import io.casehub.rule.language.api.tree.*;
-import io.casehub.rule.language.api.ActionMode;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class RuleParser {
@@ -11,10 +11,29 @@ public final class RuleParser {
     private final ModelDescriptor descriptor;
     private final ClauseChecker checker;
     private final DefinitionRegistry definitionRegistry = new DefinitionRegistry();
+    private final ActionRegistry actionRegistry;
+    private final ActionResolver mcpResolver;
+    private final boolean resolveActions;
 
     public RuleParser(ModelDescriptor descriptor) {
         this.descriptor = descriptor;
         this.checker = ClauseChecker.forModel(descriptor);
+        this.actionRegistry = null;
+        this.mcpResolver = null;
+        this.resolveActions = false;
+    }
+
+    public RuleParser(ModelDescriptor descriptor, ActionRegistry actionRegistry) {
+        this(descriptor, actionRegistry, null);
+    }
+
+    public RuleParser(ModelDescriptor descriptor, ActionRegistry actionRegistry,
+                      ActionResolver mcpResolver) {
+        this.descriptor = descriptor;
+        this.checker = ClauseChecker.forModel(descriptor);
+        this.actionRegistry = actionRegistry;
+        this.mcpResolver = mcpResolver;
+        this.resolveActions = true;
     }
 
     public DefinitionRegistry definitionRegistry() { return definitionRegistry; }
@@ -46,8 +65,16 @@ public final class RuleParser {
         }
 
         List<ActionResolution> actions = List.of();
+        if (resolveActions) {
+            var actionDiags = new ArrayList<RuleDiagnostic>();
+            actions = resolveActions(
+                    rule.thenLines(), rule.actionMode(), walker.currentScope(), actionDiags);
+            if (!actionDiags.isEmpty()) {
+                return new RuleParseResult.Rejected(actionDiags);
+            }
+        }
 
-        var tree = new RuleTree(rule.name(), conditions, actions, ActionMode.COMPILED, ruleText);
+        var tree = new RuleTree(rule.name(), conditions, actions, rule.actionMode(), ruleText);
         var validation = io.casehub.rule.language.verification.RuleValidation.validate(conditions, descriptor);
         if (!validation.passed()) {
             var diags = validation.errors().stream()
@@ -56,6 +83,40 @@ public final class RuleParser {
             return new RuleParseResult.Rejected(diags);
         }
         return new RuleParseResult.Accepted(tree, validation);
+    }
+
+    private List<ActionResolution> resolveActions(List<String> thenLines, ActionMode mode,
+                                                   CheckScope scope,
+                                                   List<RuleDiagnostic> diagnostics) {
+        if (thenLines.isEmpty()) return List.of();
+
+        var actions = new ArrayList<ActionResolution>();
+        for (String line : thenLines) {
+            ActionResolution resolved = switch (mode) {
+                case COMPILED -> {
+                    var action = actionRegistry.resolve(line, scope);
+                    yield action != null ? new ActionResolution.Compiled(action) : null;
+                }
+                case MCP_NORMALISED -> {
+                    if (mcpResolver == null) {
+                        diagnostics.add(new RuleDiagnostic(
+                                RuleDiagnosticReason.ACTION_NOT_RESOLVED, 0,
+                                "mcp-normalised mode requires an ActionResolver but none was provided"));
+                        yield null;
+                    }
+                    yield mcpResolver.resolve(line, scope);
+                }
+            };
+            if (resolved == null && !diagnostics.stream().anyMatch(d -> d.reason() == RuleDiagnosticReason.ACTION_NOT_RESOLVED)) {
+                diagnostics.add(new RuleDiagnostic(
+                        RuleDiagnosticReason.ACTION_NOT_RESOLVED, 0,
+                        "Could not resolve action: " + line));
+            }
+            if (resolved != null) {
+                actions.add(resolved);
+            }
+        }
+        return actions;
     }
 
     public DefinitionParseResult parseDefinition(String definitionText) {

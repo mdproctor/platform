@@ -62,6 +62,15 @@ final class ScopeWalker {
 
     List<RuleDiagnostic> diagnostics() { return List.copyOf(diagnostics); }
 
+    CheckScope currentScope() {
+        var entries = new ArrayList<CheckScope.ScopeEntry>();
+        for (var e : bindings.entrySet()) {
+            entries.add(new CheckScope.ScopeEntry(e.getKey(), e.getValue(), null, false));
+        }
+        return new CheckScope(entries);
+    }
+
+
     private ConditionItem checkLine(String text, int lineNumber) {
         var typesToTry = new ArrayList<TypeDescriptor>();
         var implicit   = findImplicitSubject();
