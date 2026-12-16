@@ -1,7 +1,27 @@
 package io.casehub.rule.language;
 
-import io.casehub.rule.language.api.*;
-import io.casehub.rule.language.api.tree.*;
+import io.casehub.rule.language.api.ActionId;
+import io.casehub.rule.language.api.ActionMode;
+import io.casehub.rule.language.api.EnumValueId;
+import io.casehub.rule.language.api.MemberId;
+import io.casehub.rule.language.api.RelationId;
+import io.casehub.rule.language.api.TypeId;
+import io.casehub.rule.language.api.tree.Action;
+import io.casehub.rule.language.api.tree.ActionArg;
+import io.casehub.rule.language.api.tree.ActionResolution;
+import io.casehub.rule.language.api.tree.BindingId;
+import io.casehub.rule.language.api.tree.Clause;
+import io.casehub.rule.language.api.tree.ConditionGroup;
+import io.casehub.rule.language.api.tree.ConditionItem;
+import io.casehub.rule.language.api.tree.Filter;
+import io.casehub.rule.language.api.tree.GroupKind;
+import io.casehub.rule.language.api.tree.Introduction;
+import io.casehub.rule.language.api.tree.Op;
+import io.casehub.rule.language.api.tree.Quantity;
+import io.casehub.rule.language.api.tree.RuleTree;
+import io.casehub.rule.language.api.tree.Thing;
+import io.casehub.rule.language.api.tree.Value;
+import io.casehub.rule.language.api.tree.Window;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -9,7 +29,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FiringAnalysisTest {
 
@@ -68,6 +90,37 @@ class FiringAnalysisTest {
         assertTrue(result.allBindings().contains(B0));
         assertTrue(result.allBindings().contains(B1));
     }
+
+    @Test
+    void mcp_normalised_binding_references_detected() {
+        var conditions = new ConditionGroup(GroupKind.All.INSTANCE, List.of(
+                new ConditionItem.Intro(new Introduction(B0, CUSTOMER, null,
+                                                         new Introduction.Origin.Free(Filter.NONE)))));
+
+        var mcpAction = new ActionResolution.McpNormalised(
+                "tool_name", Map.of("customerId", "$0"), "do something with the customer");
+        var rule = new RuleTree("mcp-test", conditions,
+                                List.of(mcpAction), ActionMode.MCP_NORMALISED, "source");
+
+        var result = FiringAnalysis.of(rule);
+        assertTrue(result.isForEach(B0));
+    }
+
+    @Test
+    void mcp_normalised_field_access_binding_detected() {
+        var conditions = new ConditionGroup(GroupKind.All.INSTANCE, List.of(
+                new ConditionItem.Intro(new Introduction(B0, CUSTOMER, null,
+                                                         new Introduction.Origin.Free(Filter.NONE)))));
+
+        var mcpAction = new ActionResolution.McpNormalised(
+                "tool_name", Map.of("name", "$0.name"), "get the customer name");
+        var rule = new RuleTree("mcp-field-test", conditions,
+                                List.of(mcpAction), ActionMode.MCP_NORMALISED, "source");
+
+        var result = FiringAnalysis.of(rule);
+        assertTrue(result.isForEach(B0));
+    }
+
 
     private RuleTree buildEscalateRule(BindingId actionTarget) {
         var overdueValue = new EnumValueId(STATUS, "OVERDUE");

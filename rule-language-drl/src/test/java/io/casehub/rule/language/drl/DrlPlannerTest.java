@@ -3,12 +3,12 @@ package io.casehub.rule.language.drl;
 import io.casehub.rule.language.FiringAnalysis;
 import io.casehub.rule.language.ReflectionModelProvider;
 import io.casehub.rule.language.api.ActionId;
+import io.casehub.rule.language.api.ActionMode;
 import io.casehub.rule.language.api.EnumValueId;
 import io.casehub.rule.language.api.MemberId;
 import io.casehub.rule.language.api.ModelDescriptor;
 import io.casehub.rule.language.api.RelationId;
 import io.casehub.rule.language.api.TypeId;
-import io.casehub.rule.language.api.ActionMode;
 import io.casehub.rule.language.api.tree.Action;
 import io.casehub.rule.language.api.tree.ActionArg;
 import io.casehub.rule.language.api.tree.ActionResolution;
@@ -205,4 +205,50 @@ class DrlPlannerTest {
                 "Rule: escalate large or stale debts\n..."
         );
     }
+
+    @Test
+    void mcp_normalised_emits_structured_json_consequence() {
+        var conditions = new ConditionGroup(GroupKind.All.INSTANCE, List.of(
+                new ConditionItem.Intro(new Introduction(B0, CUSTOMER, null,
+                                                         new Introduction.Origin.Free(Filter.NONE)))));
+
+        var mcpAction = new ActionResolution.McpNormalised(
+                "household_toggleLight",
+                Map.of("roomId", "$0.roomId", "state", "on"),
+                "turn on the lights");
+        var rule = new RuleTree("lights-on", conditions,
+                                List.of(mcpAction), ActionMode.MCP_NORMALISED, "source");
+
+        var firingResult = FiringAnalysis.of(rule);
+        var target       = new DroolsTarget("test.pkg", false);
+        var plan         = DrlPlanner.plan(rule, firingResult, target, descriptor);
+
+        assertEquals(1, plan.consequences().size());
+        String consequence = plan.consequences().get(0);
+        assertTrue(consequence.contains("mcp-normalised"), "Expected mcp-normalised in: " + consequence);
+        assertTrue(consequence.contains("household_toggleLight"), "Expected tool name in: " + consequence);
+        assertTrue(consequence.contains("$b0.getRoomId()"), "Expected binding ref in: " + consequence);
+    }
+
+    @Test
+    void mcp_normalised_literal_params_embedded() {
+        var conditions = new ConditionGroup(GroupKind.All.INSTANCE, List.of(
+                new ConditionItem.Intro(new Introduction(B0, CUSTOMER, null,
+                                                         new Introduction.Origin.Free(Filter.NONE)))));
+
+        var mcpAction = new ActionResolution.McpNormalised(
+                "notify", Map.of("message", "hello"), "send hello");
+        var rule = new RuleTree("notify-rule", conditions,
+                                List.of(mcpAction), ActionMode.MCP_NORMALISED, "source");
+
+        var firingResult = FiringAnalysis.of(rule);
+        var target       = new DroolsTarget("test.pkg", false);
+        var plan         = DrlPlanner.plan(rule, firingResult, target, descriptor);
+
+        assertEquals(1, plan.consequences().size());
+        String consequence = plan.consequences().get(0);
+        assertTrue(consequence.contains("hello"), "Expected literal value in: " + consequence);
+        assertFalse(consequence.contains("$b"), "Should not have binding refs for literal-only params");
+    }
+
 }

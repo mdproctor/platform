@@ -5,6 +5,7 @@ import io.casehub.rule.language.api.MemberId;
 import io.casehub.rule.language.api.ModelDescriptor;
 import io.casehub.rule.language.api.PropertyDescriptor;
 import io.casehub.rule.language.api.TypeId;
+import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.AggregateKind;
 import io.casehub.rule.language.api.tree.Clause;
 import io.casehub.rule.language.api.tree.ConditionGroup;
@@ -12,7 +13,6 @@ import io.casehub.rule.language.api.tree.ConditionItem;
 import io.casehub.rule.language.api.tree.Filter;
 import io.casehub.rule.language.api.tree.Introduction;
 import io.casehub.rule.language.api.tree.Op;
-import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.RuleTree;
 import io.casehub.rule.language.api.tree.Thing;
 import io.casehub.rule.language.api.tree.Value;
@@ -34,8 +34,11 @@ public final class DrlPlanner {
 
         var consequences = new ArrayList<String>();
         for (var ar : rule.actions()) {
-            if (ar instanceof ActionResolution.Compiled c) {
-                consequences.add("channels[\"actions\"].send(\"" + c.action().id().id() + "\");");
+            switch (ar) {
+                case ActionResolution.Compiled c ->
+                    consequences.add("channels[\"actions\"].send(\"" + c.action().id().id() + "\");");
+                case ActionResolution.McpNormalised m ->
+                    consequences.add(buildMcpConsequence(m));
             }
         }
 
@@ -226,5 +229,44 @@ public final class DrlPlanner {
             map.put(typeId, javaType);
         }
         return map;
+    }
+
+    private static String buildMcpConsequence(ActionResolution.McpNormalised m) {
+        var sb = new StringBuilder();
+        sb.append("channels[\"actions\"].send(\"{\\\"type\\\":\\\"mcp-normalised\\\",");
+        sb.append("\\\"tool\\\":\\\"").append(escapeJson(m.toolName())).append("\\\",");
+        sb.append("\\\"params\\\":{");
+        boolean first = true;
+        for (var entry : m.parameterTemplate().entrySet()) {
+            if (!first) {sb.append(",");}
+            first = false;
+            String value = entry.getValue();
+            if (value.startsWith("$")) {
+                String bindRef = resolveBindingRef(value);
+                sb.append("\\\"").append(escapeJson(entry.getKey())).append("\\\":\\\"\" + ")
+                  .append(bindRef).append(" + \"");
+            } else {
+                sb.append("\\\"").append(escapeJson(entry.getKey())).append("\\\":\\\"")
+                  .append(escapeJson(value)).append("\\\"");
+            }
+        }
+        sb.append("},");
+        sb.append("\\\"source\\\":\\\"").append(escapeJson(m.sourceText())).append("\\\"");
+        sb.append("}\");");
+        return sb.toString();
+    }
+
+    private static String escapeJson(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private static String resolveBindingRef(String ref) {
+        if (ref.contains(".")) {
+            String indexStr = ref.substring(1, ref.indexOf('.'));
+            String field    = ref.substring(ref.indexOf('.') + 1);
+            String getter   = "get" + Character.toUpperCase(field.charAt(0)) + field.substring(1) + "()";
+            return "$b" + indexStr + "." + getter;
+        }
+        return "$b" + ref.substring(1);
     }
 }
