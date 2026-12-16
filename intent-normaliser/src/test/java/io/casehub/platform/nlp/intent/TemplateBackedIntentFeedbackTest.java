@@ -6,6 +6,7 @@ import io.casehub.platform.api.nlp.IntentFeedback;
 import io.casehub.platform.api.nlp.IntentResolution;
 import io.casehub.template.registry.TemplateMatch;
 import io.casehub.template.registry.VariationConfirmedEvent;
+import io.casehub.template.registry.VariationLiteralRegisteredEvent;
 import io.casehub.template.registry.VariationRejectedEvent;
 import jakarta.enterprise.event.Event;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ class TemplateBackedIntentFeedbackTest {
     private IntentFeedback feedback;
     private RecordingEvent<VariationConfirmedEvent> confirmedEvents;
     private RecordingEvent<VariationRejectedEvent> rejectedEvents;
+    private RecordingEvent<VariationLiteralRegisteredEvent> variationRegisteredEvents;
 
     @BeforeEach
     void setUp() {
@@ -38,9 +40,10 @@ class TemplateBackedIntentFeedbackTest {
         templateRegistry.willMatchStructurally(new TemplateMatch.Unmatched("no match"));
         confirmedEvents = new RecordingEvent<>();
         rejectedEvents = new RecordingEvent<>();
+        variationRegisteredEvents = new RecordingEvent<>();
         feedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry,
                 new IntentMetrics(), confirmedEvents, rejectedEvents,
-                new RecordingEvent<>(),
+                new RecordingEvent<>(), variationRegisteredEvents,
                 (ns, steps, mode) -> {},
                 v -> corpusRegistry.resolve(v.corpus()).ifPresent(c -> c.register(v.canonical(), java.util.Set.of(v.surfaceForm()))));
     }
@@ -185,7 +188,7 @@ class TemplateBackedIntentFeedbackTest {
         List<io.casehub.platform.api.nlp.PendingVariation> submitted = new ArrayList<>();
         var approvalFeedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry,
                                                                 new IntentMetrics(), confirmedEvents, rejectedEvents,
-                                                                new RecordingEvent<>(),
+                                                                new RecordingEvent<>(), new RecordingEvent<>(),
                                                                 (ns, steps, mode) -> {},
                                                                 submitted::add);
 
@@ -203,6 +206,60 @@ class TemplateBackedIntentFeedbackTest {
         assertThat(submitted.get(0).source()).isEqualTo(io.casehub.platform.api.nlp.VariationSource.CONFIRMED);
 
         assertThat(bankingCorpus.variationsOf("check-balance")).isEmpty();
+    }
+
+    @Test
+    void confirmFiresVariationLiteralRegisteredEvent() {
+        var resolved = new IntentResolution.Resolved(
+                new AtomicIntent("check-balance", "banking", Set.of()),
+                ConfidenceScore.of(0.92),
+                Map.of());
+
+        feedback.confirm(resolved, "show me my balance");
+
+        assertThat(variationRegisteredEvents.fired).hasSize(1);
+        VariationLiteralRegisteredEvent event = variationRegisteredEvents.fired.get(0);
+        assertThat(event.namespace()).isEqualTo("banking");
+        assertThat(event.intentName()).isEqualTo("check-balance");
+        assertThat(event.pattern()).isEqualTo("show me my balance");
+    }
+
+    @Test
+    void confirmDoesNotFireVariationLiteralEventWhenCollision() {
+        templateRegistry.willMatchStructurally(new TemplateMatch.Matched(
+                "banking", "transfer-funds", 0, Map.of(), 0.95, 1L));
+
+        var resolved = new IntentResolution.Resolved(
+                new AtomicIntent("check-balance", "banking", Set.of()),
+                ConfidenceScore.of(0.92),
+                Map.of());
+
+        feedback.confirm(resolved, "transfer 500 to savings");
+
+        assertThat(variationRegisteredEvents.fired).isEmpty();
+    }
+
+    @Test
+    void confirmDoesNotFireVariationLiteralEventWhenApprovalRequired() {
+        templateRegistry.setNamespaceConfig("banking",
+                                            new io.casehub.template.registry.NamespaceMatchConfig(false, false,
+                                                                                                  io.casehub.template.registry.NamespaceMatchConfig.LiteralMode.LEMMA, true));
+
+        List<io.casehub.platform.api.nlp.PendingVariation> submitted = new ArrayList<>();
+        var approvalFeedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry,
+                                                                new IntentMetrics(), confirmedEvents, rejectedEvents,
+                                                                new RecordingEvent<>(), variationRegisteredEvents,
+                                                                (ns, steps, mode) -> {},
+                                                                submitted::add);
+
+        var resolved = new IntentResolution.Resolved(
+                new AtomicIntent("check-balance", "banking", Set.of()),
+                ConfidenceScore.of(0.92),
+                Map.of());
+
+        approvalFeedback.confirm(resolved, "show me my balance");
+
+        assertThat(variationRegisteredEvents.fired).isEmpty();
     }
 
     static class RecordingEvent<T> implements Event<T> {

@@ -35,7 +35,7 @@ class LearningLoopIntegrationTest {
         templateRegistry.willMatchStructurally(new TemplateMatch.Unmatched(""));
         feedback = new TemplateBackedIntentFeedback(corpusRegistry, templateRegistry, new IntentMetrics(),
                 new TemplateBackedIntentFeedbackTest.RecordingEvent<>(), new TemplateBackedIntentFeedbackTest.RecordingEvent<>(),
-                new TemplateBackedIntentFeedbackTest.RecordingEvent<>(),
+                new TemplateBackedIntentFeedbackTest.RecordingEvent<>(), new TemplateBackedIntentFeedbackTest.RecordingEvent<>(),
                 (ns, steps, mode) -> {},
                 v -> corpusRegistry.resolve(v.corpus()).ifPresent(c -> c.register(v.canonical(), java.util.Set.of(v.surfaceForm()))));
     }
@@ -78,7 +78,7 @@ class LearningLoopIntegrationTest {
         var feedbackNoCorpus = new TemplateBackedIntentFeedback(
                 emptyRegistry, noCollisionRegistry, new IntentMetrics(),
                 new TemplateBackedIntentFeedbackTest.RecordingEvent<>(), new TemplateBackedIntentFeedbackTest.RecordingEvent<>(),
-                new TemplateBackedIntentFeedbackTest.RecordingEvent<>(),
+                new TemplateBackedIntentFeedbackTest.RecordingEvent<>(), new TemplateBackedIntentFeedbackTest.RecordingEvent<>(),
                 (ns, steps, mode) -> {},
                 v -> {});
 

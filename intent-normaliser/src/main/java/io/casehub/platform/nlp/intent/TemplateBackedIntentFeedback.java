@@ -8,6 +8,7 @@ import io.casehub.platform.api.nlp.VariationCorpusRegistry;
 import io.casehub.template.registry.CollisionDetector;
 import io.casehub.template.registry.UnifiedTemplateRegistry;
 import io.casehub.template.registry.VariationConfirmedEvent;
+import io.casehub.template.registry.VariationLiteralRegisteredEvent;
 import io.casehub.template.registry.VariationRejectedEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
@@ -34,6 +35,7 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
     private final Event<VariationConfirmedEvent>                                       confirmedEvent;
     private final Event<VariationRejectedEvent>                                        rejectedEvent;
     private final Event<io.casehub.template.registry.VariationTemplateRegisteredEvent> templateRegisteredEvent;
+    private final Event<VariationLiteralRegisteredEvent>                               variationRegisteredEvent;
     private final IntentSessionReporter                                                sessionReporter;
     private final io.casehub.platform.api.nlp.PendingVariationHandler                  pendingHandler;
 
@@ -45,16 +47,18 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
                                         final Event<VariationConfirmedEvent> confirmedEvent,
                                         final Event<VariationRejectedEvent> rejectedEvent,
                                         final Event<io.casehub.template.registry.VariationTemplateRegisteredEvent> templateRegisteredEvent,
+                                        final Event<VariationLiteralRegisteredEvent> variationRegisteredEvent,
                                         final IntentSessionReporter sessionReporter,
                                         final io.casehub.platform.api.nlp.PendingVariationHandler pendingHandler) {
-        this.corpusRegistry          = Objects.requireNonNull(corpusRegistry, "corpusRegistry");
-        this.templateRegistry        = Objects.requireNonNull(templateRegistry, "templateRegistry");
-        this.metrics                 = Objects.requireNonNull(metrics, "metrics");
-        this.confirmedEvent          = Objects.requireNonNull(confirmedEvent, "confirmedEvent");
-        this.rejectedEvent           = Objects.requireNonNull(rejectedEvent, "rejectedEvent");
-        this.templateRegisteredEvent = Objects.requireNonNull(templateRegisteredEvent, "templateRegisteredEvent");
-        this.sessionReporter         = Objects.requireNonNull(sessionReporter, "sessionReporter");
-        this.pendingHandler          = Objects.requireNonNull(pendingHandler, "pendingHandler");
+        this.corpusRegistry           = Objects.requireNonNull(corpusRegistry, "corpusRegistry");
+        this.templateRegistry         = Objects.requireNonNull(templateRegistry, "templateRegistry");
+        this.metrics                  = Objects.requireNonNull(metrics, "metrics");
+        this.confirmedEvent           = Objects.requireNonNull(confirmedEvent, "confirmedEvent");
+        this.rejectedEvent            = Objects.requireNonNull(rejectedEvent, "rejectedEvent");
+        this.templateRegisteredEvent  = Objects.requireNonNull(templateRegisteredEvent, "templateRegisteredEvent");
+        this.variationRegisteredEvent = Objects.requireNonNull(variationRegisteredEvent, "variationRegisteredEvent");
+        this.sessionReporter          = Objects.requireNonNull(sessionReporter, "sessionReporter");
+        this.pendingHandler           = Objects.requireNonNull(pendingHandler, "pendingHandler");
     }
 
     @Override
@@ -93,6 +97,8 @@ public class TemplateBackedIntentFeedback implements IntentFeedback {
                                       corpus.register(intentName, Set.of(originalText),
                                               io.casehub.platform.api.nlp.VariationSource.CONFIRMED, null);
                                       metrics.recordPromotion(namespace);
+                                      variationRegisteredEvent.fireAsync(new VariationLiteralRegisteredEvent(
+                                              namespace, intentName, originalText));
                                   },
                                   () -> LOG.warning("No variation corpus for namespace '"
                                                     + namespace + "' — skipping confirmation of '" + intentName + "'"));
