@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 480" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="410" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1e293b">Action Resolution Pipeline</text>
+
+  <!-- Rule Text box -->
+  <rect x="20" y="50" width="160" height="44" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="100" y="77" text-anchor="middle" font-weight="500" fill="#334155">Rule Text</text>
+
+  <!-- Arrow to OutlineParser -->
+  <line x1="180" y1="72" x2="220" y2="72" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- OutlineParser box -->
+  <rect x="225" y="50" width="170" height="44" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="310" y="69" text-anchor="middle" font-weight="600" fill="#0c4a6e">OutlineParser</text>
+  <text x="310" y="84" text-anchor="middle" font-size="11" fill="#0369a1">action-mode: ?</text>
+
+  <!-- Arrow down from OutlineParser -->
+  <line x1="310" y1="94" x2="310" y2="130" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- RuleParser box -->
+  <rect x="225" y="135" width="170" height="44" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="310" y="154" text-anchor="middle" font-weight="600" fill="#0c4a6e">RuleParser</text>
+  <text x="310" y="169" text-anchor="middle" font-size="11" fill="#0369a1">resolveActions()</text>
+
+  <!-- Decision diamond -->
+  <polygon points="310,210 400,250 310,290 220,250" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="310" y="247" text-anchor="middle" font-size="12" font-weight="500" fill="#92400e">ActionMode?</text>
+
+  <!-- Arrow from RuleParser to diamond -->
+  <line x1="310" y1="179" x2="310" y2="210" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- COMPILED path (left) -->
+  <line x1="220" y1="250" x2="100" y2="250" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+  <text x="160" y="242" text-anchor="middle" font-size="11" fill="#2563eb" font-weight="500">COMPILED</text>
+
+  <!-- ActionRegistry box -->
+  <rect x="20" y="230" width="160" height="44" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="100" y="249" text-anchor="middle" font-weight="600" fill="#1e40af">ActionRegistry</text>
+  <text x="100" y="264" text-anchor="middle" font-size="11" fill="#1d4ed8">pattern matching</text>
+
+  <!-- Arrow from ActionRegistry down to Compiled -->
+  <line x1="100" y1="274" x2="100" y2="330" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+
+  <!-- ActionResolution.Compiled box -->
+  <rect x="20" y="335" width="160" height="40" rx="6" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="100" y="360" text-anchor="middle" font-weight="500" fill="#1e40af">Compiled(Action)</text>
+
+  <!-- MCP_NORMALISED path (right) -->
+  <line x1="400" y1="250" x2="530" y2="250" stroke="#059669" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+  <text x="460" y="242" text-anchor="middle" font-size="11" fill="#059669" font-weight="500">MCP_NORMALISED</text>
+
+  <!-- ReflexActionResolver box -->
+  <rect x="535" y="225" width="180" height="50" rx="6" fill="#d1fae5" stroke="#059669" stroke-width="1.5"/>
+  <text x="625" y="246" text-anchor="middle" font-weight="600" fill="#065f46">ReflexActionResolver</text>
+  <text x="625" y="262" text-anchor="middle" font-size="11" fill="#047857">AUTO_EXECUTE required</text>
+
+  <!-- IntentNormaliser box (sub) -->
+  <rect x="535" y="295" width="85" height="34" rx="4" fill="#ecfdf5" stroke="#059669" stroke-width="1"/>
+  <text x="577" y="316" text-anchor="middle" font-size="10" fill="#065f46">IntentNormaliser</text>
+
+  <!-- ToolMappingRegistry box (sub) -->
+  <rect x="630" y="295" width="85" height="34" rx="4" fill="#ecfdf5" stroke="#059669" stroke-width="1"/>
+  <text x="672" y="316" text-anchor="middle" font-size="10" fill="#065f46">ToolMapping</text>
+
+  <!-- Arrow from ReflexActionResolver to sub-boxes -->
+  <line x1="600" y1="275" x2="577" y2="295" stroke="#059669" stroke-width="1"/>
+  <line x1="650" y1="275" x2="672" y2="295" stroke="#059669" stroke-width="1"/>
+
+  <!-- Arrow from sub-boxes down to McpNormalised -->
+  <line x1="625" y1="329" x2="625" y2="355" stroke="#059669" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+
+  <!-- ActionResolution.McpNormalised box -->
+  <rect x="525" y="358" width="200" height="40" rx="6" fill="#d1fae5" stroke="#059669" stroke-width="1.5"/>
+  <text x="625" y="383" text-anchor="middle" font-weight="500" fill="#065f46">McpNormalised(tool, params)</text>
+
+  <!-- Both paths converge to DrlPlanner -->
+  <line x1="100" y1="375" x2="100" y2="420" stroke="#475569" stroke-width="1.5"/>
+  <line x1="100" y1="420" x2="300" y2="420" stroke="#475569" stroke-width="1.5"/>
+  <line x1="625" y1="398" x2="625" y2="420" stroke="#475569" stroke-width="1.5"/>
+  <line x1="625" y1="420" x2="420" y2="420" stroke="#475569" stroke-width="1.5"/>
+
+  <!-- DrlPlanner box -->
+  <rect x="295" y="405" width="130" height="44" rx="6" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+  <text x="360" y="424" text-anchor="middle" font-weight="600" fill="#9d174d">DrlPlanner</text>
+  <text x="360" y="439" text-anchor="middle" font-size="11" fill="#be185d">consequences</text>
+
+  <!-- Arrow from DrlPlanner to channel -->
+  <line x1="360" y1="449" x2="360" y2="470" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Channel output -->
+  <text x="360" y="478" text-anchor="middle" font-size="12" font-weight="500" fill="#64748b">channels["actions"].send(payload)</text>
+</svg>
