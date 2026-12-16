@@ -5,6 +5,8 @@ import io.casehub.rule.language.StructuralTree.StructuralGroup;
 import io.casehub.rule.language.StructuralTree.StructuralItem;
 import io.casehub.rule.language.StructuralTree.StructuralParseResult;
 
+import io.casehub.rule.language.api.ActionMode;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -29,6 +31,7 @@ public final class OutlineParser {
     private static final Pattern SEQ_WITHIN      = Pattern.compile("^within\\s+(.+)$");
     private static final Pattern SEQ_NO_EVENT    = Pattern.compile("^with no\\s+(\\S+)\\s+in between$");
     private static final Pattern SEQ_FOR_SAME    = Pattern.compile("^for the same\\s+(\\S+)$");
+    private static final Pattern ACTION_MODE     = Pattern.compile("^action-mode:\\s+(\\S+)$");
 
     private OutlineParser() {}
 
@@ -75,9 +78,27 @@ public final class OutlineParser {
 
     private static StructuralParseResult parseRule(String name, List<ParsedLine> lines,
                                                    int start, List<RuleDiagnostic> diagnostics) {
-        int             pos       = start;
-        StructuralGroup whenGroup = null;
-        List<String>    thenLines = new ArrayList<>();
+        int             pos        = start;
+        StructuralGroup whenGroup  = null;
+        List<String>    thenLines  = new ArrayList<>();
+        ActionMode      actionMode = ActionMode.COMPILED;
+
+        if (pos < lines.size()) {
+            Matcher modeMatcher = ACTION_MODE.matcher(lines.get(pos).text);
+            if (modeMatcher.matches()) {
+                String modeStr = modeMatcher.group(1);
+                if ("mcp-normalised".equals(modeStr)) {
+                    actionMode = ActionMode.MCP_NORMALISED;
+                } else {
+                    diagnostics.add(new RuleDiagnostic(
+                            RuleDiagnosticReason.UNKNOWN_ACTION_MODE,
+                            lines.get(pos).lineNumber,
+                            "Unknown action-mode: " + modeStr));
+                    return new StructuralParseResult(null, diagnostics);
+                }
+                pos++;
+            }
+        }
 
         if (pos < lines.size()) {
             var line = lines.get(pos);
@@ -126,7 +147,7 @@ public final class OutlineParser {
         }
 
         return new StructuralParseResult(
-                new StructuralTree.Rule(name, whenGroup, List.copyOf(thenLines)),
+                new StructuralTree.Rule(name, whenGroup, List.copyOf(thenLines), actionMode),
                 diagnostics);
     }
 

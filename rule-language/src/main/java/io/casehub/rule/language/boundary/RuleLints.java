@@ -1,5 +1,6 @@
 package io.casehub.rule.language.boundary;
 
+import io.casehub.rule.language.api.ActionMode;
 import io.casehub.rule.language.api.tree.ConditionGroup;
 import io.casehub.rule.language.api.tree.ConditionItem;
 import io.casehub.rule.language.api.tree.GroupKind;

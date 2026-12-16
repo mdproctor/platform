@@ -1,10 +1,13 @@
 package io.casehub.rule.language;
 
+import io.casehub.rule.language.api.ActionMode;
+
 import java.util.List;
 
 public sealed interface StructuralTree {
 
-    record Rule(String name, StructuralGroup when, List<String> thenLines) implements StructuralTree {}
+    record Rule(String name, StructuralGroup when, List<String> thenLines,
+                ActionMode actionMode) implements StructuralTree {}
 
     record Definition(String name, String adjective, String typeName,
                       StructuralGroup conditions) implements StructuralTree {}

@@ -2,7 +2,10 @@ package io.casehub.rule.language;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OutlineParserPass1Test {
 
@@ -135,5 +138,51 @@ class OutlineParserPass1Test {
         var def = (StructuralTree.Definition) result.tree();
         assertEquals("large", def.adjective());
         assertEquals("order", def.typeName());
+    }
+
+    @Test
+    void action_mode_mcp_normalised_parsed() {
+        var result = OutlineParser.parseStructure("""
+                                                  Rule: smart-action
+                                                  action-mode: mcp-normalised
+                                                  When all of the following hold:
+                                                  - condition one
+                                                  then:
+                                                  - turn on the lights
+                                                  """);
+        assertTrue(result.isOk(), "diagnostics: " + result.diagnostics());
+        var rule = (StructuralTree.Rule) result.tree();
+        assertEquals(io.casehub.rule.language.api.ActionMode.MCP_NORMALISED, rule.actionMode());
+        assertEquals(1, rule.thenLines().size());
+        assertEquals("turn on the lights", rule.thenLines().get(0));
+    }
+
+    @Test
+    void action_mode_defaults_to_compiled() {
+        var result = OutlineParser.parseStructure("""
+                                                  Rule: basic
+                                                  When all of the following hold:
+                                                  - condition one
+                                                  then:
+                                                  - escalate the customer
+                                                  """);
+        assertTrue(result.isOk(), "diagnostics: " + result.diagnostics());
+        var rule = (StructuralTree.Rule) result.tree();
+        assertEquals(io.casehub.rule.language.api.ActionMode.COMPILED, rule.actionMode());
+    }
+
+    @Test
+    void unknown_action_mode_produces_diagnostic() {
+        var result = OutlineParser.parseStructure("""
+                                                  Rule: bad-mode
+                                                  action-mode: unknown-mode
+                                                  When all of the following hold:
+                                                  - condition one
+                                                  then:
+                                                  - action
+                                                  """);
+        assertFalse(result.isOk());
+        assertTrue(result.diagnostics().stream()
+                         .anyMatch(d -> d.reason() == RuleDiagnosticReason.UNKNOWN_ACTION_MODE));
     }
 }
