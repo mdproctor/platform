@@ -65,8 +65,19 @@ final class ScopeWalker {
 
     CheckScope currentScope() {
         var entries = new ArrayList<CheckScope.ScopeEntry>();
+        boolean hasRootSubject = false;
         for (var e : bindings.entrySet()) {
+            if (e.getKey().ordinal() == 0) hasRootSubject = true;
             entries.add(new CheckScope.ScopeEntry(e.getKey(), e.getValue(), null, false));
+        }
+        if (!hasRootSubject) {
+            var firstType = descriptor.allTypes().iterator().next();
+            if (firstType != null) {
+                entries.add(0, new CheckScope.ScopeEntry(
+                        new BindingId(0),
+                        new TypeId(descriptor.name(), firstType.name()),
+                        null, true));
+            }
         }
         return new CheckScope(entries);
     }
