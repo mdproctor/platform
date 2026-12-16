@@ -2,6 +2,7 @@ package io.casehub.rule.language;
 
 import io.casehub.rule.language.api.ActionId;
 import io.casehub.rule.language.api.ActionMode;
+import io.casehub.rule.language.api.ActionResolver;
 import io.casehub.rule.language.api.ModelDescriptor;
 import io.casehub.rule.language.api.TypeId;
 import io.casehub.rule.language.api.tree.ActionResolution;

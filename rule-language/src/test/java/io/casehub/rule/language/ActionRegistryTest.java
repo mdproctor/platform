@@ -1,10 +1,8 @@
 package io.casehub.rule.language;
 
 import io.casehub.rule.language.api.*;
-import io.casehub.rule.language.api.tree.*;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;

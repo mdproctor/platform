@@ -1,5 +1,6 @@
 package io.casehub.rule.language;
 
+import io.casehub.rule.language.api.CheckScope;
 import io.casehub.rule.language.api.TypeId;
 import io.casehub.rule.language.api.tree.*;
 

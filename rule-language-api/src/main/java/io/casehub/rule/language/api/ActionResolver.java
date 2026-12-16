@@ -1,4 +1,4 @@
-package io.casehub.rule.language;
+package io.casehub.rule.language.api;
 
 import io.casehub.rule.language.api.tree.ActionResolution;
 

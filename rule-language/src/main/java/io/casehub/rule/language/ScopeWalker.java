@@ -2,6 +2,7 @@ package io.casehub.rule.language;
 
 import io.casehub.rule.language.StructuralTree.StructuralGroup;
 import io.casehub.rule.language.StructuralTree.StructuralItem;
+import io.casehub.rule.language.api.CheckScope;
 import io.casehub.rule.language.api.ClauseResult;
 import io.casehub.rule.language.api.Diagnostic;
 import io.casehub.rule.language.api.ModelDescriptor;
