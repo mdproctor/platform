@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 380" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#475569"/>
+    </marker>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#059669"/>
+    </marker>
+    <marker id="arr-b" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <rect width="680" height="380" rx="8" fill="#f8fafc"/>
+
+  <text x="340" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Literal Variation Persistence — Write and Read Paths</text>
+
+  <!-- WRITE PATH (left) -->
+  <text x="180" y="58" text-anchor="middle" font-size="12" font-weight="600" fill="#059669">WRITE PATH — runtime confirm</text>
+
+  <rect x="40" y="72" width="280" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="180" y="94" text-anchor="middle" font-size="12" fill="#374151">TemplateBackedIntentFeedback</text>
+
+  <line x1="180" y1="106" x2="180" y2="128" stroke="#059669" marker-end="url(#arr-g)"/>
+  <text x="290" y="120" font-size="10" fill="#059669">fireAsync()</text>
+
+  <rect x="40" y="132" width="280" height="34" rx="4" fill="#ecfdf5" stroke="#059669"/>
+  <text x="180" y="154" text-anchor="middle" font-size="12" fill="#065f46">VariationLiteralRegisteredEvent</text>
+
+  <line x1="180" y1="166" x2="180" y2="188" stroke="#059669" marker-end="url(#arr-g)"/>
+  <text x="290" y="180" font-size="10" fill="#059669">@ObservesAsync</text>
+
+  <rect x="40" y="192" width="280" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="180" y="214" text-anchor="middle" font-size="12" fill="#374151">VariationPersistenceObserver</text>
+
+  <line x1="180" y1="226" x2="180" y2="248" stroke="#059669" marker-end="url(#arr-g)"/>
+  <text x="290" y="240" font-size="10" fill="#059669">Instance&lt;VariationStore&gt;</text>
+
+  <rect x="40" y="252" width="280" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="180" y="274" text-anchor="middle" font-size="12" fill="#374151">JpaVariationStore</text>
+
+  <line x1="180" y1="286" x2="180" y2="308" stroke="#059669" marker-end="url(#arr-g)"/>
+
+  <rect x="40" y="312" width="280" height="34" rx="4" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+  <text x="180" y="334" text-anchor="middle" font-size="12" fill="#166534">learned_variation (DB)</text>
+
+  <!-- READ PATH (right) -->
+  <text x="500" y="58" text-anchor="middle" font-size="12" font-weight="600" fill="#2563eb">READ PATH — startup load</text>
+
+  <rect x="360" y="72" width="280" height="34" rx="4" fill="#eff6ff" stroke="#2563eb"/>
+  <text x="500" y="94" text-anchor="middle" font-size="12" fill="#1e40af">StartupEvent</text>
+
+  <line x1="500" y1="106" x2="500" y2="128" stroke="#2563eb" marker-end="url(#arr-b)"/>
+  <text x="590" y="120" font-size="10" fill="#2563eb">@Observes</text>
+
+  <rect x="360" y="132" width="280" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="500" y="154" text-anchor="middle" font-size="12" fill="#374151">VariationPersistenceObserver</text>
+
+  <line x1="500" y1="166" x2="500" y2="248" stroke="#2563eb" marker-end="url(#arr-b)"/>
+  <text x="590" y="200" font-size="10" fill="#2563eb">loadAll(ns)</text>
+
+  <rect x="360" y="252" width="280" height="34" rx="4" fill="#fff" stroke="#d1d5db"/>
+  <text x="500" y="274" text-anchor="middle" font-size="12" fill="#374151">JpaVariationStore</text>
+
+  <line x1="500" y1="286" x2="500" y2="308" stroke="#2563eb" marker-end="url(#arr-b)"/>
+
+  <rect x="360" y="312" width="280" height="34" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="500" y="334" text-anchor="middle" font-size="12" fill="#1e40af">VariationCorpus (in-memory)</text>
+
+  <!-- Module labels -->
+  <text x="180" y="368" text-anchor="middle" font-size="10" fill="#94a3b8">intent-normaliser · template-registry-jpa</text>
+  <text x="500" y="368" text-anchor="middle" font-size="10" fill="#94a3b8">intent-normaliser · template-registry-jpa</text>
+</svg>
