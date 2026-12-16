@@ -45,6 +45,7 @@ class FiringAnalysisTest {
                                 new Introduction.Origin.Free(Filter.NONE)))
                 )),
                 List.of(),
+                ActionMode.COMPILED,
                 "Rule: test");
         var result = FiringAnalysis.of(rule);
         assertTrue(result.isForEach(B0));
@@ -95,9 +96,10 @@ class FiringAnalysisTest {
                         new ConditionItem.Intro(intro1),
                         new ConditionItem.Nested(anyOfGroup)
                 )),
-                List.of(new Action(new ActionId("escalate"),
+                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate"),
                         Map.of("target",
-                                new ActionArg.ThingRef(new Thing.Bound(actionTarget))))),
+                                new ActionArg.ThingRef(new Thing.Bound(actionTarget)))))),
+                ActionMode.COMPILED,
                 "Rule: escalate large or stale debts\n..."
         );
     }

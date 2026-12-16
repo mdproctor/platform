@@ -12,6 +12,7 @@ import io.casehub.rule.language.api.tree.ConditionItem;
 import io.casehub.rule.language.api.tree.Filter;
 import io.casehub.rule.language.api.tree.Introduction;
 import io.casehub.rule.language.api.tree.Op;
+import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.RuleTree;
 import io.casehub.rule.language.api.tree.Thing;
 import io.casehub.rule.language.api.tree.Value;
@@ -32,8 +33,10 @@ public final class DrlPlanner {
         collectPatterns(rule.conditions(), firingResult, descriptor, patterns, accumulates, sequencePatterns);
 
         var consequences = new ArrayList<String>();
-        for (var action : rule.actions()) {
-            consequences.add("channels[\"actions\"].send(\"" + action.id().id() + "\");");
+        for (var ar : rule.actions()) {
+            if (ar instanceof ActionResolution.Compiled c) {
+                consequences.add("channels[\"actions\"].send(\"" + c.action().id().id() + "\");");
+            }
         }
 
         return new DrlPlan(rule.name(), target.packageName(), patterns, accumulates, consequences, sequencePatterns);

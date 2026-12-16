@@ -48,9 +48,10 @@ class RuleTreeTypesTest {
                         new ConditionItem.Intro(intro1),
                         new ConditionItem.Nested(anyOfGroup)
                 )),
-                List.of(new Action(new ActionId("escalate-to-collections"),
+                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate-to-collections"),
                         Map.of("target",
-                                new ActionArg.ThingRef(new Thing.Bound(b0))))),
+                                new ActionArg.ThingRef(new Thing.Bound(b0)))))),
+                ActionMode.COMPILED,
                 "Rule: escalate large or stale debts\n..."
         );
 
@@ -137,6 +138,7 @@ class RuleTreeTypesTest {
                 "test",
                 new ConditionGroup(GroupKind.All.INSTANCE, List.of()),
                 List.of(),
+                ActionMode.COMPILED,
                 "Rule: test"
         );
         assertThrows(UnsupportedOperationException.class, () -> rule.actions().add(null));

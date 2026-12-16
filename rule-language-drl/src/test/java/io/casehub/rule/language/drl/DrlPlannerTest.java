@@ -8,8 +8,10 @@ import io.casehub.rule.language.api.MemberId;
 import io.casehub.rule.language.api.ModelDescriptor;
 import io.casehub.rule.language.api.RelationId;
 import io.casehub.rule.language.api.TypeId;
+import io.casehub.rule.language.api.ActionMode;
 import io.casehub.rule.language.api.tree.Action;
 import io.casehub.rule.language.api.tree.ActionArg;
+import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.AggregateKind;
 import io.casehub.rule.language.api.tree.BindingId;
 import io.casehub.rule.language.api.tree.Clause;
@@ -124,8 +126,9 @@ class DrlPlannerTest {
                                         new ConditionItem.Intro(intro0),
                                         new ConditionItem.Line(countClause)
                                                                                   )),
-                                List.of(new Action(new ActionId("escalate"),
-                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(B0))))),
+                                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate"),
+                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(B0)))))),
+                                ActionMode.COMPILED,
                                 "Rule: count test\n...");
 
         var fr   = FiringAnalysis.of(rule);
@@ -153,8 +156,9 @@ class DrlPlannerTest {
                                         new ConditionItem.Intro(intro0),
                                         new ConditionItem.Line(sumClause)
                                                                                   )),
-                                List.of(new Action(new ActionId("escalate"),
-                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(B0))))),
+                                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate"),
+                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(B0)))))),
+                                ActionMode.COMPILED,
                                 "Rule: sum test\n...");
 
         var fr   = FiringAnalysis.of(rule);
@@ -194,9 +198,10 @@ class DrlPlannerTest {
                         new ConditionItem.Intro(intro1),
                         new ConditionItem.Nested(anyOfGroup)
                 )),
-                List.of(new Action(new ActionId("escalate-to-collections"),
+                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate-to-collections"),
                         Map.of("target",
-                                new ActionArg.ThingRef(new Thing.Bound(B0))))),
+                                new ActionArg.ThingRef(new Thing.Bound(B0)))))),
+                ActionMode.COMPILED,
                 "Rule: escalate large or stale debts\n..."
         );
     }

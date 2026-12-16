@@ -34,7 +34,7 @@ class DateDistanceDrlTest {
                         new ConditionItem.Intro(intro),
                         new ConditionItem.Line(clause)
                 )),
-                List.of(), "Rule: date distance test");
+                List.of(), ActionMode.COMPILED, "Rule: date distance test");
 
         var drl = DrlCompiler.compile(rule,
                 DroolsTarget.ephemeral("io.test"),

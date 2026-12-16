@@ -2,6 +2,7 @@ package io.casehub.rule.language;
 
 import io.casehub.rule.language.api.*;
 import io.casehub.rule.language.api.tree.*;
+import io.casehub.rule.language.api.ActionMode;
 
 import java.util.List;
 
@@ -44,9 +45,9 @@ public final class RuleParser {
             return new RuleParseResult.Rejected(walkerDiags);
         }
 
-        List<Action> actions = List.of();
+        List<ActionResolution> actions = List.of();
 
-        var tree = new RuleTree(rule.name(), conditions, actions, ruleText);
+        var tree = new RuleTree(rule.name(), conditions, actions, ActionMode.COMPILED, ruleText);
         var validation = io.casehub.rule.language.verification.RuleValidation.validate(conditions, descriptor);
         if (!validation.passed()) {
             var diags = validation.errors().stream()

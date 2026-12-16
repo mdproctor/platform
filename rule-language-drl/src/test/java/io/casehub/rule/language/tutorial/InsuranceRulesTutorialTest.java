@@ -7,7 +7,9 @@ import io.casehub.rule.language.api.ActionId;
 import io.casehub.rule.language.api.ClauseResult;
 import io.casehub.rule.language.api.ModelDescriptor;
 import io.casehub.rule.language.api.TypeId;
+import io.casehub.rule.language.api.ActionMode;
 import io.casehub.rule.language.api.tree.Action;
+import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.BindingId;
 import io.casehub.rule.language.api.tree.ConditionGroup;
 import io.casehub.rule.language.api.tree.ConditionItem;
@@ -179,7 +181,8 @@ class InsuranceRulesTutorialTest {
                                 new ConditionGroup(GroupKind.All.INSTANCE, List.of(
                                         new ConditionItem.Intro(intro),
                                         new ConditionItem.Line(clause))),
-                                List.of(new Action(new ActionId(actionId), Map.of())),
+                                List.of(new ActionResolution.Compiled(new Action(new ActionId(actionId), Map.of()))),
+                                ActionMode.COMPILED,
                                 "");
         return DrlCompiler.compile(rule, target, descriptor);
     }

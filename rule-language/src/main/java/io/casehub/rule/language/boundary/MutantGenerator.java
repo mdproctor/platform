@@ -107,6 +107,6 @@ public final class MutantGenerator {
     }
 
     private RuleTree replaceConditions(RuleTree rule, ConditionGroup group) {
-        return new RuleTree(rule.name(), group, rule.actions(), rule.sourceText());
+        return new RuleTree(rule.name(), group, rule.actions(), rule.actionMode(), rule.sourceText());
     }
 }

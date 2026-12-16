@@ -81,6 +81,6 @@ public final class RuleLints {
         var items = new ArrayList<>(rule.conditions().items());
         items.remove(index);
         var group = new ConditionGroup(rule.conditions().kind(), items);
-        return new RuleTree(rule.name(), group, rule.actions(), rule.sourceText());
+        return new RuleTree(rule.name(), group, rule.actions(), rule.actionMode(), rule.sourceText());
     }
 }

@@ -7,8 +7,10 @@ import io.casehub.rule.language.api.MemberId;
 import io.casehub.rule.language.api.ModelDescriptor;
 import io.casehub.rule.language.api.RelationId;
 import io.casehub.rule.language.api.TypeId;
+import io.casehub.rule.language.api.ActionMode;
 import io.casehub.rule.language.api.tree.Action;
 import io.casehub.rule.language.api.tree.ActionArg;
+import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.AggregateKind;
 import io.casehub.rule.language.api.tree.BindingId;
 import io.casehub.rule.language.api.tree.Clause;
@@ -74,8 +76,9 @@ class DrlIntegrationTest {
                 new ConditionGroup(GroupKind.All.INSTANCE, List.of(
                         new ConditionItem.Intro(intro)
                 )),
-                List.of(new Action(new ActionId("log"),
-                        Map.of("target", new ActionArg.ThingRef(new Thing.Bound(b0))))),
+                List.of(new ActionResolution.Compiled(new Action(new ActionId("log"),
+                        Map.of("target", new ActionArg.ThingRef(new Thing.Bound(b0)))))),
+                ActionMode.COMPILED,
                 "Rule: simple test");
 
         var drl = DrlCompiler.compile(rule, target, descriptor);
@@ -113,8 +116,9 @@ class DrlIntegrationTest {
                                         new ConditionItem.Intro(intro0),
                                         new ConditionItem.Line(countClause)
                                                                                   )),
-                                List.of(new Action(new ActionId("escalate"),
-                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(b0))))),
+                                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate"),
+                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(b0)))))),
+                                ActionMode.COMPILED,
                                 "Rule: count aggregate\n...");
 
         var drl = DrlCompiler.compile(rule, target, descriptor);
@@ -150,8 +154,9 @@ class DrlIntegrationTest {
                                         new ConditionItem.Intro(intro0),
                                         new ConditionItem.Line(sumClause)
                                                                                   )),
-                                List.of(new Action(new ActionId("escalate"),
-                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(b0))))),
+                                List.of(new ActionResolution.Compiled(new Action(new ActionId("escalate"),
+                                                   Map.of("target", new ActionArg.ThingRef(new Thing.Bound(b0)))))),
+                                ActionMode.COMPILED,
                                 "Rule: sum aggregate\n...");
 
         var drl = DrlCompiler.compile(rule, target, descriptor);

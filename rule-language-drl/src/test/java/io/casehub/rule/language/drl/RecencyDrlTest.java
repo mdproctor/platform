@@ -30,8 +30,9 @@ class RecencyDrlTest {
                         new ConditionItem.Intro(intro),
                         new ConditionItem.Intro(intro1)
                 )),
-                List.of(new Action(new ActionId("check"),
-                        Map.of("target", new ActionArg.ThingRef(new Thing.Bound(B0))))),
+                List.of(new ActionResolution.Compiled(new Action(new ActionId("check"),
+                        Map.of("target", new ActionArg.ThingRef(new Thing.Bound(B0)))))),
+                ActionMode.COMPILED,
                 "Rule: recency test");
 
         var drl = DrlCompiler.compile(rule,

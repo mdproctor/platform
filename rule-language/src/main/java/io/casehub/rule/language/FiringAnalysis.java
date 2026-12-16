@@ -1,6 +1,7 @@
 package io.casehub.rule.language;
 
 import io.casehub.rule.language.api.tree.ActionArg;
+import io.casehub.rule.language.api.tree.ActionResolution;
 import io.casehub.rule.language.api.tree.BindingId;
 import io.casehub.rule.language.api.tree.ConditionGroup;
 import io.casehub.rule.language.api.tree.ConditionItem;
@@ -20,10 +21,26 @@ public final class FiringAnalysis {
 
         var forEachSet = new LinkedHashSet<BindingId>();
 
-        for (var action : rule.actions()) {
-            for (var arg : action.args().values()) {
-                if (arg instanceof ActionArg.ThingRef ref && ref.thing() instanceof Thing.Bound b) {
-                    forEachSet.add(b.binding());
+        for (var ar : rule.actions()) {
+            switch (ar) {
+                case ActionResolution.Compiled c -> {
+                    for (var arg : c.action().args().values()) {
+                        if (arg instanceof ActionArg.ThingRef ref && ref.thing() instanceof Thing.Bound b) {
+                            forEachSet.add(b.binding());
+                        }
+                    }
+                }
+                case ActionResolution.McpNormalised m -> {
+                    for (var value : m.parameterTemplate().values()) {
+                        if (value.startsWith("$")) {
+                            String indexStr = value.contains(".")
+                                    ? value.substring(1, value.indexOf('.'))
+                                    : value.substring(1);
+                            try {
+                                forEachSet.add(new BindingId(Integer.parseInt(indexStr)));
+                            } catch (NumberFormatException ignored) {}
+                        }
+                    }
                 }
             }
         }
