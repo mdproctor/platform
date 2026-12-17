@@ -11,10 +11,14 @@ import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 @Decorator
 @Priority(jakarta.interceptor.Interceptor.Priority.APPLICATION + 300)
 public class ResolutionEventRecorder implements IntentNormaliser {
+
+    private static final Logger LOG = Logger.getLogger(ResolutionEventRecorder.class.getName());
 
     private final IntentNormaliser delegate;
     private final ResolutionEventStore store;
@@ -39,32 +43,36 @@ public class ResolutionEventRecorder implements IntentNormaliser {
         IntentResolution result = delegate.resolve(text, namespace);
         if (!enabled) return result;
 
-        Instant now = Instant.now();
-        String tenancyId = principal.tenancyId();
-        String principalId = principal.actorId();
+        try {
+            Instant now = Instant.now();
+            String tenancyId = principal.tenancyId();
+            String principalId = principal.actorId();
 
-        switch (result) {
-            case IntentResolution.Resolved r ->
-                store.append(toEvent(namespace, tenancyId, principalId, text,
-                    ResolutionOutcome.RESOLVED, r.intent().name(), now));
-            case IntentResolution.Ambiguous a ->
-                store.append(toEvent(namespace, tenancyId, principalId, text,
-                    ResolutionOutcome.AMBIGUOUS, null, now));
-            case IntentResolution.Unresolved u ->
-                store.append(toEvent(namespace, tenancyId, principalId, text,
-                    ResolutionOutcome.UNRESOLVED, null, now));
-            case IntentResolution.OutOfScope o ->
-                store.append(toEvent(namespace, tenancyId, principalId, text,
-                    ResolutionOutcome.OUT_OF_SCOPE, null, now));
-            case IntentResolution.Composed c -> {
-                for (ClauseResolution clause : c.clauses()) {
-                    if (clause.resolution() instanceof IntentResolution.Resolved r) {
-                        store.append(toEvent(namespace, tenancyId, principalId,
-                            clause.clauseText(), ResolutionOutcome.RESOLVED,
-                            r.intent().name(), now));
+            switch (result) {
+                case IntentResolution.Resolved r ->
+                    store.append(toEvent(namespace, tenancyId, principalId, text,
+                        ResolutionOutcome.RESOLVED, r.intent().name(), now));
+                case IntentResolution.Ambiguous a ->
+                    store.append(toEvent(namespace, tenancyId, principalId, text,
+                        ResolutionOutcome.AMBIGUOUS, null, now));
+                case IntentResolution.Unresolved u ->
+                    store.append(toEvent(namespace, tenancyId, principalId, text,
+                        ResolutionOutcome.UNRESOLVED, null, now));
+                case IntentResolution.OutOfScope o ->
+                    store.append(toEvent(namespace, tenancyId, principalId, text,
+                        ResolutionOutcome.OUT_OF_SCOPE, null, now));
+                case IntentResolution.Composed c -> {
+                    for (ClauseResolution clause : c.clauses()) {
+                        if (clause.resolution() instanceof IntentResolution.Resolved r) {
+                            store.append(toEvent(namespace, tenancyId, principalId,
+                                clause.clauseText(), ResolutionOutcome.RESOLVED,
+                                r.intent().name(), now));
+                        }
                     }
                 }
             }
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "Event recording failed — resolution returned normally", e);
         }
         return result;
     }
