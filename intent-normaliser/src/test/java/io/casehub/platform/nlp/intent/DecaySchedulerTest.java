@@ -13,9 +13,9 @@ class DecaySchedulerTest {
     @Test
     void decayArchivesCandidatesBelowThreshold() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var lowScores = new CandidateScores(1, Instant.now(), 0.01, 0.1, 0.0,
-            null, null, null, 0.05);
+            null, null, null, null, 0.05);
         store.updateScores(id, lowScores);
 
         var scheduler = new DecayScheduler(store, 0.5, 1000);
@@ -27,9 +27,9 @@ class DecaySchedulerTest {
     @Test
     void decayDoesNotArchiveAboveThreshold() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var highScores = new CandidateScores(100, Instant.now(), 80.0, 0.5, 1.0,
-            null, null, null, 0.8);
+            null, null, null, null, 0.8);
         store.updateScores(id, highScores);
 
         var scheduler = new DecayScheduler(store, 0.1, 1000);
@@ -41,9 +41,9 @@ class DecaySchedulerTest {
     @Test
     void decayDoesNotTouchPromotedCandidates() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var lowScores = new CandidateScores(1, Instant.now(), 0.01, 0.5, 1.0,
-            null, null, null, 0.01);
+            null, null, null, null, 0.01);
         store.updateScores(id, lowScores);
         store.updateState(id, CandidateState.PROMOTED);
 
@@ -56,9 +56,9 @@ class DecaySchedulerTest {
     @Test
     void decayDoesNotTouchRejectedCandidates() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var lowScores = new CandidateScores(1, Instant.now(), 0.01, 0.5, 1.0,
-            null, null, null, 0.01);
+            null, null, null, null, 0.01);
         store.updateScores(id, lowScores);
         store.updateState(id, CandidateState.REJECTED);
 
@@ -71,9 +71,9 @@ class DecaySchedulerTest {
     @Test
     void decayArchivesPromotableBelowThreshold() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var lowScores = new CandidateScores(1, Instant.now(), 0.01, 0.5, 0.0,
-            0.0, 0.0, null, 0.05);
+            0.0, 0.0, null, null, 0.05);
         store.updateScores(id, lowScores);
         store.updateState(id, CandidateState.PROMOTABLE);
 

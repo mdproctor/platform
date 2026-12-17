@@ -10,7 +10,8 @@ public class NoOpCompositionGraphStore implements CompositionGraphStore {
 
     @Override
     public String recordObservation(String namespace, String tenancyId,
-                                     List<ComponentRef> components, CompositionMode mode) {
+                                     List<ComponentRef> components, CompositionMode mode,
+                                     ObservationSource source) {
         return "noop";
     }
 

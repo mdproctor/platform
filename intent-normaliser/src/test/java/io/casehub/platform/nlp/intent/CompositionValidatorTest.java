@@ -44,7 +44,7 @@ class CompositionValidatorTest {
         }
         return new CompoundCandidate("id-1", "banking", "t1", components,
             CompositionMode.SEQUENTIAL, CandidateScores.initial(componentNames.length, Instant.now()),
-            CandidateState.PROMOTABLE, 0, Instant.now(), Instant.now());
+            CandidateState.PROMOTABLE, 0, java.util.Set.of(), Instant.now(), Instant.now());
     }
 
     @Test

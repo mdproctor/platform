@@ -25,7 +25,7 @@ public class CompositionObserver implements IntentSessionReporter {
         List<ComponentRef> components = toComponentRefs(steps);
         List<AtomicIntent> intents = steps.stream()
             .map(ResolvedStep::intent).toList();
-        String candidateId = graphStore.recordObservation(namespace, tenancyId, components, mode);
+        String candidateId = graphStore.recordObservation(namespace, tenancyId, components, mode, ObservationSource.SESSION_REPORTED);
         new MechanicalScorer(graphStore).updateScores(candidateId, intents);
     }
 

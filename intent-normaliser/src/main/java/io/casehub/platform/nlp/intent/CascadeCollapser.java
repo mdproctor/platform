@@ -33,7 +33,7 @@ public class CascadeCollapser {
                 var collapsed = tryCollapse(parent, promotedIntentName, promotedNames);
                 if (collapsed == null) continue;
 
-                String newId = graphStore.recordObservation(namespace, tenancyId, collapsed, parent.mode());
+                String newId = graphStore.recordObservation(namespace, tenancyId, collapsed, parent.mode(), ObservationSource.SESSION_REPORTED);
                 graphStore.updateState(parent.id(), CandidateState.ARCHIVED);
                 effects.add(new CascadeEffect(parent.id(), newId, collapsed, true));
             }

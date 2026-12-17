@@ -22,7 +22,7 @@ class CascadeCollapserTest {
         // Parent: [A, B, C] — promoted: [A, B] → new parent: [AB, C]
         store.recordObservation("ns", "t1",
             List.of(new ComponentRef("A", 0), new ComponentRef("B", 1), new ComponentRef("C", 2)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var effects = collapser.collapse("AB", "ns", "t1",
             List.of(new ComponentRef("A", 0), new ComponentRef("B", 1)));
@@ -38,7 +38,7 @@ class CascadeCollapserTest {
     void leavesUnrelatedCandidatesAlone() {
         store.recordObservation("ns", "t1",
             List.of(new ComponentRef("X", 0), new ComponentRef("Y", 1)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var effects = collapser.collapse("AB", "ns", "t1",
             List.of(new ComponentRef("A", 0), new ComponentRef("B", 1)));
@@ -50,7 +50,7 @@ class CascadeCollapserTest {
     void collapsesUnorderedSubset() {
         store.recordObservation("ns", "t1",
             List.of(new ComponentRef("A", 0), new ComponentRef("C", 1), new ComponentRef("B", 2)),
-            CompositionMode.UNORDERED);
+            CompositionMode.UNORDERED, ObservationSource.SESSION_REPORTED);
 
         var effects = collapser.collapse("AB", "ns", "t1",
             List.of(new ComponentRef("A", 0), new ComponentRef("B", 1)));

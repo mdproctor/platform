@@ -46,7 +46,7 @@ class VariationGeneratorTest {
         for (int i = 0; i < names.length; i++) {components.add(new ComponentRef(names[i], i));}
         return new CompoundCandidate("id-1", "banking", "t1", components,
                                      CompositionMode.SEQUENTIAL, CandidateScores.initial(names.length, Instant.now()),
-                                     CandidateState.PROMOTABLE, 0, Instant.now(), Instant.now());
+                                     CandidateState.PROMOTABLE, 0, java.util.Set.of(), Instant.now(), Instant.now());
     }
 
 

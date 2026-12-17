@@ -15,14 +15,16 @@ public class InMemoryCompositionGraphStore implements CompositionGraphStore {
 
     @Override
     public String recordObservation(String namespace, String tenancyId,
-                                     List<ComponentRef> components, CompositionMode mode) {
+                                     List<ComponentRef> components, CompositionMode mode,
+                                     ObservationSource source) {
         String id = computeId(namespace, tenancyId, components, mode);
         Instant now = Instant.now();
         candidates.compute(id, (key, existing) -> {
             if (existing == null) {
                 return new CompoundCandidate(id, namespace, tenancyId, components, mode,
                     CandidateScores.initial(components.size(), now),
-                    CandidateState.ACTIVE, 0, now, now);
+                    CandidateState.ACTIVE, 0,
+                    Set.of(source), now, now);
             }
             CandidateScores updated = new CandidateScores(
                 existing.scores().frequency() + 1, now,
@@ -32,10 +34,13 @@ public class InMemoryCompositionGraphStore implements CompositionGraphStore {
                 existing.scores().coherence(),
                 existing.scores().distinctiveness(),
                 existing.scores().confirmationRate(),
+                existing.scores().corpusNpmi(),
                 existing.scores().compositeScore());
+            var sources = new java.util.HashSet<>(existing.observationSources());
+            sources.add(source);
             return new CompoundCandidate(id, namespace, tenancyId, components, mode,
                 updated, existing.state(), existing.evaluationAttempts(),
-                existing.firstObserved(), now);
+                Set.copyOf(sources), existing.firstObserved(), now);
         });
         return id;
     }
@@ -72,7 +77,8 @@ public class InMemoryCompositionGraphStore implements CompositionGraphStore {
         candidates.computeIfPresent(id, (key, existing) ->
             new CompoundCandidate(id, existing.namespace(), existing.tenancyId(),
                 existing.components(), existing.mode(), scores, existing.state(),
-                existing.evaluationAttempts(), existing.firstObserved(), existing.lastObserved()));
+                existing.evaluationAttempts(), existing.observationSources(),
+                existing.firstObserved(), existing.lastObserved()));
     }
 
     @Override
@@ -80,7 +86,8 @@ public class InMemoryCompositionGraphStore implements CompositionGraphStore {
         candidates.computeIfPresent(id, (key, existing) ->
             new CompoundCandidate(id, existing.namespace(), existing.tenancyId(),
                 existing.components(), existing.mode(), existing.scores(), state,
-                existing.evaluationAttempts(), existing.firstObserved(), existing.lastObserved()));
+                existing.evaluationAttempts(), existing.observationSources(),
+                existing.firstObserved(), existing.lastObserved()));
     }
 
     @Override

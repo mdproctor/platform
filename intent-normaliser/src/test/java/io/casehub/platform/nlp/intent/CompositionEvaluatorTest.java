@@ -12,7 +12,7 @@ class CompositionEvaluatorTest {
         return new CompoundCandidate("id-1", "banking", "t1",
             List.of(new ComponentRef("check-balance", 0), new ComponentRef("transfer-funds", 1)),
             CompositionMode.SEQUENTIAL, CandidateScores.initial(2, Instant.now()),
-            CandidateState.ACTIVE, 0, Instant.now(), Instant.now());
+            CandidateState.ACTIVE, 0, java.util.Set.of(), Instant.now(), Instant.now());
     }
 
     @Test

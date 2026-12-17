@@ -52,7 +52,7 @@ class PromotionPipelineTest {
     void successfulPromotion() {
         String id = graphStore.recordObservation("banking", "t1",
             List.of(new ComponentRef("check-balance", 0), new ComponentRef("transfer", 1)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         graphStore.updateState(id, CandidateState.PROMOTABLE);
 
         var result = pipeline.promote(id);
@@ -74,7 +74,7 @@ class PromotionPipelineTest {
     void notPromotableReturnsNotPromotable() {
         String id = graphStore.recordObservation("banking", "t1",
             List.of(new ComponentRef("check-balance", 0), new ComponentRef("transfer", 1)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var result = pipeline.promote(id);
 

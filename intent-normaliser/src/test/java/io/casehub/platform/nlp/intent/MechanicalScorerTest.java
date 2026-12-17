@@ -16,7 +16,7 @@ class MechanicalScorerTest {
         var components = List.of(
             new ComponentRef("check-balance", 0),
             new ComponentRef("transfer-funds", 1));
-        String id = store.recordObservation("banking", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("banking", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var intents = List.of(
             new AtomicIntent("check-balance", "banking", Set.of()),

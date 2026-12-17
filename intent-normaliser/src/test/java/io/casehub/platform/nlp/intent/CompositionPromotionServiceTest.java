@@ -44,7 +44,7 @@ class CompositionPromotionServiceTest {
     void listPromotableReturnsPromotableCandidates() {
         String id = graphStore.recordObservation("ns", "t1",
             List.of(new ComponentRef("a", 0), new ComponentRef("b", 1)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         graphStore.updateState(id, CandidateState.PROMOTABLE);
 
         var result = service.listPromotable("ns", "t1");
@@ -57,7 +57,7 @@ class CompositionPromotionServiceTest {
     void approvePromotesCandidate() {
         String id = graphStore.recordObservation("ns", "t1",
             List.of(new ComponentRef("a", 0), new ComponentRef("b", 1)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         graphStore.updateState(id, CandidateState.PROMOTABLE);
 
         var result = service.approve(id);
@@ -69,7 +69,7 @@ class CompositionPromotionServiceTest {
     void rejectTransitionsToRejected() {
         String id = graphStore.recordObservation("ns", "t1",
             List.of(new ComponentRef("a", 0), new ComponentRef("b", 1)),
-            CompositionMode.SEQUENTIAL);
+            CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         graphStore.updateState(id, CandidateState.PROMOTABLE);
 
         service.reject(id);

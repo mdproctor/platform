@@ -15,7 +15,7 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("transfer-funds", 1));
 
-        String id = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         assertThat(id).isNotBlank();
         var candidate = store.findCandidate(id);
@@ -33,8 +33,8 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("transfer-funds", 1));
 
-        String id1 = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL);
-        String id2 = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL);
+        String id1 = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        String id2 = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         assertThat(id1).isEqualTo(id2);
         assertThat(store.findCandidate(id1).get().scores().frequency()).isEqualTo(2);
@@ -46,8 +46,8 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("transfer-funds", 1));
 
-        String id1 = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL);
-        String id2 = store.recordObservation("banking", "tenant-2", components, CompositionMode.SEQUENTIAL);
+        String id1 = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        String id2 = store.recordObservation("banking", "tenant-2", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         assertThat(id1).isNotEqualTo(id2);
     }
@@ -61,8 +61,8 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("pay-bill", 1));
 
-        store.recordObservation("banking", "tenant-1", compound1, CompositionMode.SEQUENTIAL);
-        store.recordObservation("banking", "tenant-1", compound2, CompositionMode.SEQUENTIAL);
+        store.recordObservation("banking", "tenant-1", compound1, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        store.recordObservation("banking", "tenant-1", compound2, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var results = store.findByComponent("check-balance", "banking", "tenant-1");
         assertThat(results).hasSize(2);
@@ -74,7 +74,7 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("transfer-funds", 1));
 
-        String id = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         store.updateState(id, CandidateState.ARCHIVED);
 
         assertThat(store.findByNamespace("banking", "tenant-1", CandidateState.ACTIVE, 100)).isEmpty();
@@ -90,8 +90,8 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("notify", 1));
 
-        store.recordObservation("banking", "tenant-1", compound1, CompositionMode.SEQUENTIAL);
-        store.recordObservation("banking", "tenant-1", compound2, CompositionMode.SEQUENTIAL);
+        store.recordObservation("banking", "tenant-1", compound1, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        store.recordObservation("banking", "tenant-1", compound2, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var stats = store.stats("banking", "tenant-1");
         assertThat(stats.totalCandidates()).isEqualTo(2);
@@ -105,8 +105,8 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-balance", 0),
             new ComponentRef("check-credit", 1));
 
-        String seq = store.recordObservation("banking", "t1", components, CompositionMode.SEQUENTIAL);
-        String unord = store.recordObservation("banking", "t1", components, CompositionMode.UNORDERED);
+        String seq = store.recordObservation("banking", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        String unord = store.recordObservation("banking", "t1", components, CompositionMode.UNORDERED, ObservationSource.SESSION_REPORTED);
 
         assertThat(seq).isNotEqualTo(unord);
     }
@@ -120,8 +120,8 @@ class InMemoryCompositionGraphStoreTest {
             new ComponentRef("check-credit", 0),
             new ComponentRef("check-balance", 1));
 
-        String id1 = store.recordObservation("banking", "t1", forward, CompositionMode.UNORDERED);
-        String id2 = store.recordObservation("banking", "t1", reversed, CompositionMode.UNORDERED);
+        String id1 = store.recordObservation("banking", "t1", forward, CompositionMode.UNORDERED, ObservationSource.SESSION_REPORTED);
+        String id2 = store.recordObservation("banking", "t1", reversed, CompositionMode.UNORDERED, ObservationSource.SESSION_REPORTED);
 
         assertThat(id1).isEqualTo(id2);
         assertThat(store.findCandidate(id1).get().scores().frequency()).isEqualTo(2);
@@ -132,10 +132,10 @@ class InMemoryCompositionGraphStoreTest {
         var components = List.of(
             new ComponentRef("a", 0),
             new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var newScores = new CandidateScores(10, java.time.Instant.now(), 8.0, 0.5, 0.9,
-            0.85, 0.72, null, 0.75);
+            0.85, 0.72, null, null, 0.75);
         store.updateScores(id, newScores);
 
         var candidate = store.findCandidate(id).orElseThrow();

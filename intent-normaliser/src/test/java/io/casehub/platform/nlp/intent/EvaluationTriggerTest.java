@@ -13,7 +13,7 @@ class EvaluationTriggerTest {
     @Test
     void candidateBelowThresholdIsNotTriggered() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
 
         var trigger = new EvaluationTrigger(store, 0.9);
         boolean triggered = trigger.checkThreshold(id);
@@ -25,9 +25,9 @@ class EvaluationTriggerTest {
     @Test
     void candidateAboveThresholdIsTriggered() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var highScores = new CandidateScores(50, Instant.now(), 50.0, 0.5, 1.0,
-            null, null, null, 0.8);
+            null, null, null, null, 0.8);
         store.updateScores(id, highScores);
 
         var trigger = new EvaluationTrigger(store, 0.5);
@@ -40,9 +40,9 @@ class EvaluationTriggerTest {
     @Test
     void alreadyEvaluatedCandidateIsNotTriggeredAgain() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var scoredWithLlm = new CandidateScores(50, Instant.now(), 50.0, 0.5, 1.0,
-            0.85, 0.72, null, 0.8);
+            0.85, 0.72, null, null, 0.8);
         store.updateScores(id, scoredWithLlm);
 
         var trigger = new EvaluationTrigger(store, 0.5);
@@ -54,9 +54,9 @@ class EvaluationTriggerTest {
     @Test
     void nonActiveCandidateIsNotTriggered() {
         var components = List.of(new ComponentRef("a", 0), new ComponentRef("b", 1));
-        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL);
+        String id = store.recordObservation("ns", "t1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
         var highScores = new CandidateScores(50, Instant.now(), 50.0, 0.5, 1.0,
-            null, null, null, 0.8);
+            null, null, null, null, 0.8);
         store.updateScores(id, highScores);
         store.updateState(id, CandidateState.ARCHIVED);
 

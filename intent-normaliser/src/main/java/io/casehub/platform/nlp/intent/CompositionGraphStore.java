@@ -7,7 +7,8 @@ import java.util.Optional;
 public interface CompositionGraphStore {
 
     String recordObservation(String namespace, String tenancyId,
-                             List<ComponentRef> components, CompositionMode mode);
+                             List<ComponentRef> components, CompositionMode mode,
+                             ObservationSource source);
 
     Optional<CompoundCandidate> findCandidate(String id);
 

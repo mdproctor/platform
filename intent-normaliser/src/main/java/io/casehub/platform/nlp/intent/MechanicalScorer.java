@@ -8,9 +8,10 @@ import java.util.*;
 public class MechanicalScorer {
 
     private static final double DEFAULT_DECAY_LAMBDA = Math.log(2) / 30.0;
-    private static final double W_DECAYED_FREQ = 0.30;
+    private static final double W_DECAYED_FREQ = 0.25;
     private static final double W_COMPLEXITY = 0.10;
-    private static final double W_PARAM_COMPAT = 0.15;
+    private static final double W_PARAM_COMPAT = 0.10;
+    private static final double W_CORPUS_NPMI = 0.15;
 
     private final CompositionGraphStore store;
 
@@ -26,20 +27,27 @@ public class MechanicalScorer {
             double decayedFreq = old.frequency() * Math.exp(-DEFAULT_DECAY_LAMBDA * ageDays);
             double complexity = 1.0 / candidate.components().size();
             double paramCompat = computeParameterCompatibility(componentIntents);
-            double totalMechWeight = W_DECAYED_FREQ + W_COMPLEXITY + W_PARAM_COMPAT;
-            double mechanical = (W_DECAYED_FREQ * normalise(decayedFreq, 100))
+            double totalWeight = W_DECAYED_FREQ + W_COMPLEXITY + W_PARAM_COMPAT;
+            double weighted = (W_DECAYED_FREQ * normalise(decayedFreq, 100))
                 + (W_COMPLEXITY * complexity)
                 + (W_PARAM_COMPAT * paramCompat);
-            double composite;
-            if (old.coherence() != null && old.distinctiveness() != null) {
-                composite = mechanical + 0.25 * old.coherence() + 0.20 * old.distinctiveness();
-            } else {
-                composite = mechanical / totalMechWeight;
+            if (old.coherence() != null) {
+                weighted += 0.20 * old.coherence();
+                totalWeight += 0.20;
             }
+            if (old.distinctiveness() != null) {
+                weighted += 0.15 * old.distinctiveness();
+                totalWeight += 0.15;
+            }
+            if (old.corpusNpmi() != null) {
+                weighted += W_CORPUS_NPMI * Math.max(0, old.corpusNpmi());
+                totalWeight += W_CORPUS_NPMI;
+            }
+            double composite = weighted / totalWeight;
             CandidateScores updated = new CandidateScores(
                 old.frequency(), now, decayedFreq, complexity, paramCompat,
                 old.coherence(), old.distinctiveness(), old.confirmationRate(),
-                composite);
+                old.corpusNpmi(), composite);
             store.updateScores(candidateId, updated);
         });
     }

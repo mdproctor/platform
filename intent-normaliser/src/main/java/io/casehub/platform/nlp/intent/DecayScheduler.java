@@ -44,7 +44,7 @@ public class DecayScheduler {
                 CandidateScores updated = new CandidateScores(
                     old.frequency(), old.lastObserved(), decayedFreq, old.complexity(),
                     old.parameterCompatibility(), old.coherence(), old.distinctiveness(),
-                    old.confirmationRate(), composite);
+                    old.confirmationRate(), old.corpusNpmi(), composite);
                 store.updateScores(candidate.id(), updated);
                 if (composite < archivalThreshold) {
                     store.updateState(candidate.id(), CandidateState.ARCHIVED);
