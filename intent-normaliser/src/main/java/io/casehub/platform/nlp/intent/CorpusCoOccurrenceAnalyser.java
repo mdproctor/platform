@@ -1,9 +1,18 @@
 package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.CompositionMode;
+
 import java.time.Duration;
-import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class CorpusCoOccurrenceAnalyser {
@@ -108,37 +117,37 @@ public class CorpusCoOccurrenceAnalyser {
     }
 
     private void recordCandidate(String namespace, String tenancyId,
-                                  String intentA, String intentB, double npmi) {
+                                 String intentA, String intentB, double npmi) {
         List<CompoundCandidate> existingA = graphStore.findByComponent(
-            intentA, namespace, tenancyId);
+                intentA, namespace, tenancyId);
         Optional<CompoundCandidate> match = existingA.stream()
-            .filter(c -> c.components().stream()
-                .anyMatch(comp -> comp.intentName().equals(intentB)))
-            .findFirst();
+                                                     .filter(c -> c.components().stream()
+                                                                   .anyMatch(comp -> comp.intentName().equals(intentB)))
+                                                     .findFirst();
 
         String candidateId;
         if (match.isPresent()) {
             CompoundCandidate existing = match.get();
-            candidateId = graphStore.recordObservation(namespace, tenancyId,
-                existing.components(), existing.mode(),
-                ObservationSource.CORPUS_ANALYSED);
+            candidateId = graphStore.recordCorpusObservation(namespace, tenancyId,
+                                                             existing.components(), existing.mode(),
+                                                             ObservationSource.CORPUS_ANALYSED);
         } else {
             List<ComponentRef> components = List.of(
-                new ComponentRef(intentA, 0),
-                new ComponentRef(intentB, 1));
-            candidateId = graphStore.recordObservation(namespace, tenancyId,
-                components, CompositionMode.UNORDERED,
-                ObservationSource.CORPUS_ANALYSED);
+                    new ComponentRef(intentA, 0),
+                    new ComponentRef(intentB, 1));
+            candidateId = graphStore.recordCorpusObservation(namespace, tenancyId,
+                                                             components, CompositionMode.UNORDERED,
+                                                             ObservationSource.CORPUS_ANALYSED);
         }
 
         graphStore.findCandidate(candidateId).ifPresent(candidate -> {
             CandidateScores old = candidate.scores();
             CandidateScores updated = new CandidateScores(
-                old.frequency(), old.lastObserved(),
-                old.decayedFrequency(), old.complexity(),
-                old.parameterCompatibility(),
-                old.coherence(), old.distinctiveness(),
-                old.confirmationRate(), npmi, old.compositeScore());
+                    old.frequency(), old.lastObserved(),
+                    old.decayedFrequency(), old.complexity(),
+                    old.parameterCompatibility(),
+                    old.coherence(), old.distinctiveness(),
+                    old.confirmationRate(), npmi, old.compositeScore());
             graphStore.updateScores(candidateId, updated);
         });
     }

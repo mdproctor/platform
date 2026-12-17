@@ -2,9 +2,14 @@ package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.CompositionMode;
 import org.junit.jupiter.api.Test;
+
 import java.time.Instant;
-import java.util.*;
-import static org.junit.jupiter.api.Assertions.*;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CorpusCoOccurrenceAnalyserTest {
 
@@ -147,6 +152,89 @@ class CorpusCoOccurrenceAnalyserTest {
         var candidates = graphStore.findByComponent("a", "home", "t1");
         assertTrue(candidates.isEmpty());
     }
+
+    @Test
+    void repeatedAnalysisDoesNotInflateFrequency() {
+        var eventStore = new InMemoryResolutionEventStore();
+        var graphStore = new InMemoryCompositionGraphStore();
+        var analyser   = new CorpusCoOccurrenceAnalyser(eventStore, graphStore, 300, 2, 0.1);
+
+        var base = Instant.parse("2026-12-01T00:00:00Z");
+        int eid  = 0;
+        for (int i = 0; i < 5; i++) {
+            var t = base.plusSeconds(i * 1000);
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "lights on", ResolutionOutcome.RESOLVED, "lights.on", t));
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "lock door", ResolutionOutcome.RESOLVED, "door.lock", t.plusSeconds(10)));
+        }
+        for (int i = 5; i < 8; i++) {
+            var t = base.plusSeconds(i * 1000);
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "weather", ResolutionOutcome.RESOLVED, "weather.check", t));
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "thermostat", ResolutionOutcome.RESOLVED, "thermostat.set", t.plusSeconds(10)));
+        }
+
+        analyser.analyse("home", "t1");
+        analyser.analyse("home", "t1");
+        analyser.analyse("home", "t1");
+
+        var candidates = graphStore.findByComponent("lights.on", "home", "t1");
+        var doorCandidate = candidates.stream()
+                                      .filter(c -> c.components().stream().anyMatch(comp -> comp.intentName().equals("door.lock")))
+                                      .findFirst()
+                                      .orElseThrow();
+
+        assertEquals(0, doorCandidate.scores().frequency(),
+                     "Corpus-only candidates should have frequency=0 regardless of analysis runs");
+    }
+
+    @Test
+    void sessionReportedFrequencyPreservedAfterCorpusAnalysis() {
+        var eventStore = new InMemoryResolutionEventStore();
+        var graphStore = new InMemoryCompositionGraphStore();
+
+        graphStore.recordObservation("home", "t1",
+                                     List.of(new ComponentRef("a", 0), new ComponentRef("b", 1)),
+                                     CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        graphStore.recordObservation("home", "t1",
+                                     List.of(new ComponentRef("a", 0), new ComponentRef("b", 1)),
+                                     CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+
+        var analyser = new CorpusCoOccurrenceAnalyser(eventStore, graphStore, 300, 2, 0.0);
+
+        var t   = Instant.parse("2026-12-01T00:00:00Z");
+        int eid = 0;
+        for (int i = 0; i < 5; i++) {
+            var base = t.plusSeconds(i * 1000);
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "a", ResolutionOutcome.RESOLVED, "a", base));
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "b", ResolutionOutcome.RESOLVED, "b", base.plusSeconds(10)));
+        }
+        for (int i = 5; i < 8; i++) {
+            var base = t.plusSeconds(i * 1000);
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "c", ResolutionOutcome.RESOLVED, "c", base));
+            eventStore.append(new ResolutionEvent("e" + eid++, "home", "t1",
+                                                  "user" + i, "d", ResolutionOutcome.RESOLVED, "d", base.plusSeconds(10)));
+        }
+
+        analyser.analyse("home", "t1");
+        analyser.analyse("home", "t1");
+        analyser.analyse("home", "t1");
+
+        var candidates = graphStore.findByComponent("a", "home", "t1");
+        var abCandidate = candidates.stream()
+                                    .filter(c -> c.components().stream().anyMatch(comp -> comp.intentName().equals("b")))
+                                    .findFirst()
+                                    .orElseThrow();
+
+        assertEquals(2, abCandidate.scores().frequency(),
+                     "Session-reported frequency should be preserved, not inflated by corpus analysis");
+    }
+
 
     @Test
     void belowNpmiThresholdIgnored() {

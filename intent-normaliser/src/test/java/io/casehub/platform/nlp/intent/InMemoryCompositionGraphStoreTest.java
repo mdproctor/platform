@@ -2,8 +2,10 @@ package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.CompositionMode;
 import org.junit.jupiter.api.Test;
+
 import java.util.List;
-import static org.assertj.core.api.Assertions.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class InMemoryCompositionGraphStoreTest {
 
@@ -143,4 +145,51 @@ class InMemoryCompositionGraphStoreTest {
         assertThat(candidate.scores().coherence()).isEqualTo(0.85);
         assertThat(candidate.scores().compositeScore()).isEqualTo(0.75);
     }
+
+    @Test
+    void recordCorpusObservationCreatesWithZeroFrequency() {
+        var components = List.of(
+                new ComponentRef("check-balance", 0),
+                new ComponentRef("transfer-funds", 1));
+
+        String id = store.recordCorpusObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.CORPUS_ANALYSED);
+
+        assertThat(id).isNotBlank();
+        var candidate = store.findCandidate(id);
+        assertThat(candidate).isPresent();
+        assertThat(candidate.get().scores().frequency()).isEqualTo(0);
+        assertThat(candidate.get().observationSources()).contains(ObservationSource.CORPUS_ANALYSED);
+    }
+
+    @Test
+    void recordCorpusObservationDoesNotIncrementFrequency() {
+        var components = List.of(
+                new ComponentRef("check-balance", 0),
+                new ComponentRef("transfer-funds", 1));
+
+        String id1 = store.recordCorpusObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.CORPUS_ANALYSED);
+        String id2 = store.recordCorpusObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.CORPUS_ANALYSED);
+
+        assertThat(id1).isEqualTo(id2);
+        assertThat(store.findCandidate(id1).get().scores().frequency()).isEqualTo(0);
+    }
+
+    @Test
+    void recordCorpusObservationPreservesSessionFrequency() {
+        var components = List.of(
+                new ComponentRef("check-balance", 0),
+                new ComponentRef("transfer-funds", 1));
+
+        store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+        store.recordObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.SESSION_REPORTED);
+
+        store.recordCorpusObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.CORPUS_ANALYSED);
+
+        var candidate = store.findCandidate(
+                store.recordCorpusObservation("banking", "tenant-1", components, CompositionMode.SEQUENTIAL, ObservationSource.CORPUS_ANALYSED));
+        assertThat(candidate.get().scores().frequency()).isEqualTo(2);
+        assertThat(candidate.get().observationSources()).containsExactlyInAnyOrder(
+                ObservationSource.SESSION_REPORTED, ObservationSource.CORPUS_ANALYSED);
+    }
+
 }

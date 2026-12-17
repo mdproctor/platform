@@ -1,11 +1,17 @@
 package io.casehub.platform.nlp.intent;
 
 import io.casehub.platform.api.nlp.CompositionMode;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.*;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -44,6 +50,30 @@ public class InMemoryCompositionGraphStore implements CompositionGraphStore {
         });
         return id;
     }
+
+    @Override
+    public String recordCorpusObservation(String namespace, String tenancyId,
+                                          List<ComponentRef> components, CompositionMode mode,
+                                          ObservationSource source) {
+        String  id  = computeId(namespace, tenancyId, components, mode);
+        Instant now = Instant.now();
+        candidates.compute(id, (key, existing) -> {
+            if (existing == null) {
+                CandidateScores scores = new CandidateScores(0, now, 0.0,
+                                                             1.0 / components.size(), 1.0, null, null, null, null, 0.0);
+                return new CompoundCandidate(id, namespace, tenancyId, components, mode,
+                                             scores, CandidateState.ACTIVE, 0,
+                                             Set.of(source), now, now);
+            }
+            var sources = new java.util.HashSet<>(existing.observationSources());
+            sources.add(source);
+            return new CompoundCandidate(id, namespace, tenancyId, components, mode,
+                                         existing.scores(), existing.state(), existing.evaluationAttempts(),
+                                         Set.copyOf(sources), existing.firstObserved(), now);
+        });
+        return id;
+    }
+
 
     @Override
     public Optional<CompoundCandidate> findCandidate(String id) {

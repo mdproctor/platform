@@ -16,6 +16,14 @@ public class NoOpCompositionGraphStore implements CompositionGraphStore {
     }
 
     @Override
+    public String recordCorpusObservation(String namespace, String tenancyId,
+                                          List<ComponentRef> components, CompositionMode mode,
+                                          ObservationSource source) {
+        return "noop";
+    }
+
+
+    @Override
     public Optional<CompoundCandidate> findCandidate(String id) {
         return Optional.empty();
     }
