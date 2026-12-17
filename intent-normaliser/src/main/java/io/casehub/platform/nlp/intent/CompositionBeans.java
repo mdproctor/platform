@@ -110,6 +110,22 @@ public class CompositionBeans {
         return new CompositionPromotionService(graphStore, pipeline);
     }
 
+    @Produces
+    @io.quarkus.arc.DefaultBean
+    CorpusCoOccurrenceAnalyser corpusAnalyser(
+            ResolutionEventStore eventStore,
+            CompositionGraphStore graphStore,
+            @ConfigProperty(name = "casehub.intent.composition.corpus.session-timeout",
+                            defaultValue = "300") int sessionTimeout,
+            @ConfigProperty(name = "casehub.intent.composition.corpus.min-cooccurrence",
+                            defaultValue = "3") int minCoOccurrence,
+            @ConfigProperty(name = "casehub.intent.composition.corpus.npmi-threshold",
+                            defaultValue = "0.3") double npmiThreshold) {
+        return new CorpusCoOccurrenceAnalyser(eventStore, graphStore,
+                                              sessionTimeout, minCoOccurrence, npmiThreshold);
+    }
+
+
     private static class NoOpVariationCorpus implements io.casehub.platform.api.nlp.VariationCorpus {
         @Override
         public java.util.Optional<String> lookup(String s)      {return java.util.Optional.empty();}
