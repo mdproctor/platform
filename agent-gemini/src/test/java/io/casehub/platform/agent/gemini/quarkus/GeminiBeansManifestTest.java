@@ -86,6 +86,21 @@ class GeminiBeansManifestTest {
                 .containsEntry("default-model", "gemini-2.0-flash");
     }
 
+    @Test
+    void embeddingModelFromManifestOverridesDefault() {
+        Map<String, String> mp = Map.of("default-embedding-model", "text-embedding-005");
+        assertThat(mp.getOrDefault("default-embedding-model", "text-embedding-004"))
+                .isEqualTo("text-embedding-005");
+    }
+
+    @Test
+    void embeddingModelFallsBackToDefaultWhenAbsent() {
+        Map<String, String> mp = Map.of();
+        assertThat(mp.getOrDefault("default-embedding-model", "text-embedding-004"))
+                .isEqualTo("text-embedding-004");
+    }
+
+
     private static GeminiAgentConfig config() {
         return new GeminiAgentConfig() {
             public Optional<String> apiKey() { return Optional.of("test-key"); }

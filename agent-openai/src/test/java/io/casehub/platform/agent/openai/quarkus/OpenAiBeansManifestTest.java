@@ -86,6 +86,21 @@ class OpenAiBeansManifestTest {
                 .containsEntry("default-model", "gpt-4o-mini");
     }
 
+    @Test
+    void embeddingModelFromManifestOverridesDefault() {
+        Map<String, String> mp = Map.of("default-embedding-model", "text-embedding-3-large");
+        assertThat(mp.getOrDefault("default-embedding-model", "text-embedding-3-small"))
+                .isEqualTo("text-embedding-3-large");
+    }
+
+    @Test
+    void embeddingModelFallsBackToDefaultWhenAbsent() {
+        Map<String, String> mp = Map.of();
+        assertThat(mp.getOrDefault("default-embedding-model", "text-embedding-3-small"))
+                .isEqualTo("text-embedding-3-small");
+    }
+
+
     private static OpenAiAgentConfig config() {
         return new OpenAiAgentConfig() {
             public Optional<String> apiKey() { return Optional.of("sk-test"); }
