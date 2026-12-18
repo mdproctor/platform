@@ -23,7 +23,11 @@ public class CredentialResolutionEndpointCore {
     public CredentialResolutionResult resolve(
             @PathParam String provider,
             @ContextParam("actorId") String actorId,
-            @ContextParam("tenancyId") String tenancyId) {
+            @ContextParam("tenancyId") String tenancyId,
+            String credentialName) {
+        if (credentialName != null && !credentialName.isBlank()) {
+            return resolver.resolve(provider, actorId, tenancyId, credentialName);
+        }
         return resolver.resolve(provider, actorId, tenancyId);
     }
 

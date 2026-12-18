@@ -173,6 +173,44 @@ class AgentManifestProcessorTest {
         assertThat(credStore.listRefs("platform")).isEmpty();
     }
 
+    @Test
+    void processIncludesCredentialNameInProviderProperties() {
+        var manifest = new AgentManifest(List.of(),
+                                         List.of(new ProviderDeclaration("anthropic", "env:KEY", null, "work", new LinkedHashMap<>())),
+                                         List.of(), Map.of(), List.of(), null, Map.of());
+
+        var envResolver = new AgentManifestCredentialResolver(ref -> Map.of()) {
+            @Override
+            public String resolve(CredentialRef ref) {
+                return "sk-test";
+            }
+        };
+        var proc = new AgentManifestProcessor(credStore, registry, envResolver,
+                                              Map.of("anthropic", List.of("api-key")), reconciler);
+        var result = proc.process(manifest);
+
+        assertThat(result.providers().get("anthropic")).containsEntry("credential-name", "work");
+    }
+
+    @Test
+    void processOmitsCredentialNameWhenNull() {
+        var manifest = new AgentManifest(List.of(),
+                                         List.of(new ProviderDeclaration("anthropic", "env:KEY", null)),
+                                         List.of(), Map.of(), List.of(), null, Map.of());
+
+        var envResolver = new AgentManifestCredentialResolver(ref -> Map.of()) {
+            @Override
+            public String resolve(CredentialRef ref) {
+                return "sk-test";
+            }
+        };
+        var proc = new AgentManifestProcessor(credStore, registry, envResolver,
+                                              Map.of("anthropic", List.of("api-key")), reconciler);
+        var result = proc.process(manifest);
+
+        assertThat(result.providers().get("anthropic")).doesNotContainKey("credential-name");
+    }
+
 
     @Test
     void processPassesPoolsToResult() {

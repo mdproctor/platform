@@ -391,6 +391,22 @@ class AgentManifestLoaderTest {
         assertThat(model.backendInstanceId()).isEqualTo("vertex");
     }
 
+    @Test
+    void credentialNameDeserializesFromYaml() throws URISyntaxException {
+        var uri      = getClass().getClassLoader().getResource("manifests/credential-name.yaml").toURI();
+        var manifest = loader.loadResource(uri);
+        assertThat(manifest.providers()).hasSize(2);
+
+        var anthropic = manifest.providers().stream()
+                                .filter(p -> "anthropic".equals(p.vendor())).findFirst().orElseThrow();
+        assertThat(anthropic.credentialName()).isEqualTo("work");
+
+        var openai = manifest.providers().stream()
+                             .filter(p -> "openai".equals(p.vendor())).findFirst().orElseThrow();
+        assertThat(openai.credentialName()).isNull();
+    }
+
+
     private ModelDescriptor testModel(String id, ModelTier tier) {
         return new ModelDescriptor(id, id, "backend", null, "vendor", "fam", id, tier,
                 Set.of("text"), 200000, 16384, ModelLocality.CLOUD, CostTier.MEDIUM, "api-key", Map.of());

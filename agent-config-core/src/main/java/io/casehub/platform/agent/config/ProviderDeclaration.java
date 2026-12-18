@@ -1,10 +1,13 @@
 package io.casehub.platform.agent.config;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public record ProviderDeclaration(String vendor, Object credential, String host,
+                                  @JsonProperty("credential-name") String credentialName,
                                   @JsonAnySetter Map<String, String> extraProperties) {
 
     public ProviderDeclaration {
@@ -12,7 +15,7 @@ public record ProviderDeclaration(String vendor, Object credential, String host,
     }
 
     public ProviderDeclaration(String vendor, Object credential, String host) {
-        this(vendor, credential, host, new LinkedHashMap<>());
+        this(vendor, credential, host, null, new LinkedHashMap<>());
     }
 
     public boolean hasScalarCredential() {

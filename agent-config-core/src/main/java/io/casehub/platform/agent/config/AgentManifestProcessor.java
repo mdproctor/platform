@@ -2,8 +2,8 @@ package io.casehub.platform.agent.config;
 
 import io.casehub.platform.api.credentials.LlmCredentialStore;
 import io.casehub.platform.api.model.CostTier;
-import io.casehub.platform.api.model.ModelLocality;
 import io.casehub.platform.api.model.ModelChain;
+import io.casehub.platform.api.model.ModelLocality;
 import io.casehub.platform.api.model.ModelQuery;
 import io.casehub.platform.api.model.ModelTier;
 import io.casehub.platform.api.model.MutableModelRegistry;
@@ -114,20 +114,21 @@ public class AgentManifestProcessor {
         }
 
         String defaultBackend = agentManifest.defaults() != null ? agentManifest.defaults().backend() : null;
-        var pools = new java.util.ArrayList<>(agentManifest.pools().values());
+        var    pools          = new java.util.ArrayList<>(agentManifest.pools().values());
 
         var providers = new LinkedHashMap<String, Map<String, String>>();
         for (var pd : agentManifest.providers()) {
             var props = new LinkedHashMap<String, String>();
-            if (pd.host() != null) props.put("host", pd.host());
-            if (pd.hasScalarCredential()) props.put("credential", pd.scalarCredential());
-            if (pd.extraProperties() != null) props.putAll(pd.extraProperties());
+            if (pd.host() != null) {props.put("host", pd.host());}
+            if (pd.hasScalarCredential()) {props.put("credential", pd.scalarCredential());}
+            if (pd.credentialName() != null) {props.put("credential-name", pd.credentialName());}
+            if (pd.extraProperties() != null) {props.putAll(pd.extraProperties());}
             providers.put(pd.vendor(), props);
         }
 
         LOG.infof("Manifest processed: %d aliases, %d pools, %d providers, default backend: %s",
-                aliases.size(), pools.size(), providers.size(),
-                defaultBackend != null ? defaultBackend : "(not set)");
+                  aliases.size(), pools.size(), providers.size(),
+                  defaultBackend != null ? defaultBackend : "(not set)");
         return new AgentManifestResult(aliases, defaultBackend, pools, providers);
     }
 
