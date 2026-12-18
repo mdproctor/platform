@@ -15,9 +15,6 @@ public interface StaticCredentialRepository extends JpaRepository<StaticCredenti
     List<StaticCredentialEntity> findByActorIdAndTenancyIdAndStatus(
             String actorId, String tenancyId, CredentialState status);
 
-    Optional<StaticCredentialEntity> findByActorIdAndProviderAndTenancyIdAndStatus(
-            String actorId, String provider, String tenancyId, CredentialState status);
-
     @Query("SELECT e FROM StaticCredentialEntity e WHERE e.credentialHash = :hash " +
            "AND e.status IN :statuses AND (e.expiresAt IS NULL OR e.expiresAt > :now)")
     Optional<StaticCredentialEntity> findByCredentialHashAndStatusInAndNotExpired(
