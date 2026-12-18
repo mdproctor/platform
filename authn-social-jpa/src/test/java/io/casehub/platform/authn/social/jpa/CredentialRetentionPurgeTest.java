@@ -126,6 +126,46 @@ class CredentialRetentionPurgeTest {
         assertEquals(1, countAll());
     }
 
+    @Test
+    void purgeRevokedCredentials_multipleCredentialsSameProvider_onlyRemovesRevokedPastRetention() {
+        insertEntity(CredentialState.ACTIVE, Instant.now(), null, "work", true);
+        insertEntity(CredentialState.ACTIVE, Instant.now(), null, "personal", false);
+        insertEntity(CredentialState.REVOKED, Instant.now().minus(Duration.ofDays(400)), null, "old-key", false);
+
+        purge.purgeRevokedCredentials();
+
+        assertEquals(2, countAll());
+        assertEquals(2, countByStatus(CredentialState.ACTIVE));
+    }
+
+    @Test
+    void purgeExpiredGracePeriodCredentials_multipleCredentialsSameProvider_onlyRemovesExpired() {
+        insertEntity(CredentialState.ACTIVE, Instant.now(), null, "work", true);
+        insertEntity(CredentialState.GRACE_PERIOD,
+                     Instant.now().minus(Duration.ofDays(60)),
+                     Instant.now().minus(Duration.ofDays(45)), "rotated-key", false);
+        insertEntity(CredentialState.ACTIVE, Instant.now(), null, "personal", false);
+
+        purge.purgeExpiredGracePeriodCredentials();
+
+        assertEquals(2, countAll());
+        assertEquals(2, countByStatus(CredentialState.ACTIVE));
+    }
+
+    @Test
+    void purgeRevokedCredentials_multipleRevokedSameProvider_removesOnlyPastRetention() {
+        insertEntity(CredentialState.REVOKED, Instant.now().minus(Duration.ofDays(400)), null, "very-old", false);
+        insertEntity(CredentialState.REVOKED, Instant.now().minus(Duration.ofDays(100)), null, "recent-revoked", false);
+        insertEntity(CredentialState.ACTIVE, Instant.now(), null, "current", true);
+
+        purge.purgeRevokedCredentials();
+
+        assertEquals(2, countAll());
+        assertEquals(1, countByStatus(CredentialState.ACTIVE));
+        assertEquals(1, countByStatus(CredentialState.REVOKED));
+    }
+
+
     private CredentialRetentionPurge createPurge(int revokedDays, int expiredGraceDays) {
         var p = new CredentialRetentionPurge();
         try {
@@ -159,6 +199,32 @@ class CredentialRetentionPurgeTest {
         em.persist(entity);
         em.flush();
     }
+
+    private void insertEntity(CredentialState status, Instant updatedAt, Instant expiresAt,
+                              String name, boolean isDefault) {
+        var entity = new StaticCredentialEntity();
+        entity.id             = UUIDv7.generate();
+        entity.actorId        = "actor-1";
+        entity.provider       = "test";
+        entity.tenancyId      = "tenant-1";
+        entity.credentialHash = UUIDv7.generate();
+        entity.type           = CredentialType.API_KEY;
+        entity.status         = status;
+        entity.createdAt      = updatedAt;
+        entity.updatedAt      = updatedAt;
+        entity.expiresAt      = expiresAt;
+        entity.name           = name;
+        entity.isDefault      = isDefault;
+        em.persist(entity);
+        em.flush();
+    }
+
+    private long countByStatus(CredentialState status) {
+        return em.createQuery("SELECT COUNT(e) FROM StaticCredentialEntity e WHERE e.status = :status", Long.class)
+                 .setParameter("status", status)
+                 .getSingleResult();
+    }
+
 
     private long countAll() {
         return em.createQuery("SELECT COUNT(e) FROM StaticCredentialEntity e", Long.class).getSingleResult();

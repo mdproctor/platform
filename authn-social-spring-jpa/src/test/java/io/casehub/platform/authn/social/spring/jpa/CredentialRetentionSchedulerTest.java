@@ -7,8 +7,8 @@ import io.casehub.platform.authn.social.jpa.StaticCredentialEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -85,6 +85,40 @@ class CredentialRetentionSchedulerTest {
         assertThat(repo.findById(noExpiry.id)).isPresent();
     }
 
+    @Test
+    void purgeRevokedCredentials_multipleCredentialsSameProvider_onlyRemovesRevokedPastRetention() {
+        var active1 = createEntity(CredentialState.ACTIVE, Instant.now(), null, "work", true);
+        var active2 = createEntity(CredentialState.ACTIVE, Instant.now(), null, "personal", false);
+        var oldRevoked = createEntity(CredentialState.REVOKED,
+                                      Instant.now().minus(Duration.ofDays(400)), null, "old-key", false);
+        repo.saveAll(java.util.List.of(active1, active2, oldRevoked));
+        repo.flush();
+
+        scheduler.purgeRevokedCredentials();
+
+        assertThat(repo.findById(active1.id)).isPresent();
+        assertThat(repo.findById(active2.id)).isPresent();
+        assertThat(repo.findById(oldRevoked.id)).isEmpty();
+    }
+
+    @Test
+    void purgeExpiredGracePeriod_multipleCredentialsSameProvider_onlyRemovesExpired() {
+        var active1 = createEntity(CredentialState.ACTIVE, Instant.now(), null, "work", true);
+        var expiredGrace = createEntity(CredentialState.GRACE_PERIOD,
+                                        Instant.now().minus(Duration.ofDays(60)),
+                                        Instant.now().minus(Duration.ofDays(45)), "rotated-key", false);
+        var active2 = createEntity(CredentialState.ACTIVE, Instant.now(), null, "personal", false);
+        repo.saveAll(java.util.List.of(active1, expiredGrace, active2));
+        repo.flush();
+
+        scheduler.purgeExpiredGracePeriodCredentials();
+
+        assertThat(repo.findById(active1.id)).isPresent();
+        assertThat(repo.findById(active2.id)).isPresent();
+        assertThat(repo.findById(expiredGrace.id)).isEmpty();
+    }
+
+
     private static StaticCredentialEntity createEntity(CredentialState status,
                                                         Instant updatedAt,
                                                         Instant expiresAt) {
@@ -101,4 +135,16 @@ class CredentialRetentionSchedulerTest {
         entity.expiresAt = expiresAt;
         return entity;
     }
+
+    private static StaticCredentialEntity createEntity(CredentialState status,
+                                                       Instant updatedAt,
+                                                       Instant expiresAt,
+                                                       String name,
+                                                       boolean isDefault) {
+        var entity = createEntity(status, updatedAt, expiresAt);
+        entity.name      = name;
+        entity.isDefault = isDefault;
+        return entity;
+    }
+
 }
