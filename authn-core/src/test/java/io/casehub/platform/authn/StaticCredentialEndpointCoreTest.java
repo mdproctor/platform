@@ -114,6 +114,31 @@ class StaticCredentialEndpointCoreTest {
         assertThat(store.revokedTenant).isEqualTo("tenant-1");
     }
 
+    @Test
+    void rotateCredentialByNamePassesNameToStore() {
+        store.rotateByNameResult = new StaticCredentialRecord("user-1", "tenant-1", "openai",
+                                                              null, CredentialType.API_KEY,
+                                                              Instant.now(), Instant.now(), CredentialState.ACTIVE, null, "work", true);
+
+        var result = endpoint.rotateCredentialByName("openai", "work", "user-1", "tenant-1");
+
+        assertThat(store.rotateByNameName).isEqualTo("work");
+        assertThat(store.rotateByNameNewCredential).isNotNull().hasSize(64);
+        assertThat(result.credential()).isEqualTo(store.rotateByNameNewCredential);
+        assertThat(result.name()).isEqualTo("work");
+    }
+
+    @Test
+    void revokeCredentialByNamePassesNameToStore() {
+        endpoint.revokeCredentialByName("openai", "work", "user-1", "tenant-1");
+
+        assertThat(store.revokedProvider).isEqualTo("openai");
+        assertThat(store.revokeByNameName).isEqualTo("work");
+        assertThat(store.revokedActor).isEqualTo("user-1");
+        assertThat(store.revokedTenant).isEqualTo("tenant-1");
+    }
+
+
     private static class StubCredentialStore implements StaticCredentialStore {
         List<StaticCredentialRecord> allCredentials = List.of();
         List<StaticCredentialRecord> storedRecords = new ArrayList<>();
@@ -153,6 +178,27 @@ class StaticCredentialEndpointCoreTest {
             revokedProvider = provider;
             revokedActor = actorId;
             revokedTenant = tenancyId;
+        }
+
+        StaticCredentialRecord rotateByNameResult;
+        String                 rotateByNameNewCredential;
+        String                 rotateByNameName;
+        String                 revokeByNameName;
+
+        @Override
+        public StaticCredentialRecord rotateByName(String actorId, String provider,
+                                                   String tenancyId, String name, String newCredential) {
+            rotateByNameNewCredential = newCredential;
+            rotateByNameName          = name;
+            return rotateByNameResult;
+        }
+
+        @Override
+        public void revokeByName(String actorId, String provider, String tenancyId, String name) {
+            revokedProvider  = provider;
+            revokedActor     = actorId;
+            revokedTenant    = tenancyId;
+            revokeByNameName = name;
         }
     }
 }

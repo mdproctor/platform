@@ -274,6 +274,108 @@ public class JpaStaticCredentialStore implements StaticCredentialStore {
 
     @Override
     @Transactional
+    public StaticCredentialRecord rotateByName(String actorId, String provider,
+                                               String tenancyId, String name, String newCredential) {
+        var existing = em.createQuery(
+                                 "FROM StaticCredentialEntity WHERE actorId = :actorId " +
+                                 "AND provider = :provider AND tenancyId = :tenancyId " +
+                                 "AND name = :name AND status != :revoked",
+                                 StaticCredentialEntity.class)
+                         .setParameter("actorId", actorId)
+                         .setParameter("provider", provider)
+                         .setParameter("tenancyId", tenancyId)
+                         .setParameter("name", name)
+                         .setParameter("revoked", CredentialState.REVOKED)
+                         .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                         .getResultList();
+
+        var            now        = Instant.now();
+        CredentialType activeType = CredentialType.API_KEY;
+        boolean        wasDefault = false;
+
+        for (var entity : existing) {
+            if (entity.status == CredentialState.GRACE_PERIOD) {
+                entity.status    = CredentialState.REVOKED;
+                entity.updatedAt = now;
+            } else if (entity.status == CredentialState.ACTIVE) {
+                activeType       = entity.type;
+                wasDefault       = entity.isDefault;
+                entity.status    = CredentialState.GRACE_PERIOD;
+                entity.expiresAt = now.plus(gracePeriodTtl);
+                entity.updatedAt = now;
+                entity.isDefault = false;
+            }
+        }
+
+        var newEntity = new StaticCredentialEntity();
+        newEntity.id             = UUIDv7.generate();
+        newEntity.actorId        = actorId;
+        newEntity.provider       = provider;
+        newEntity.tenancyId      = tenancyId;
+        newEntity.credentialHash = CredentialHasher.sha256Hex(newCredential);
+        newEntity.type           = activeType;
+        newEntity.status         = CredentialState.ACTIVE;
+        newEntity.createdAt      = now;
+        newEntity.updatedAt      = now;
+        newEntity.name           = name;
+        newEntity.isDefault      = wasDefault;
+        em.persist(newEntity);
+
+        return new StaticCredentialRecord(actorId, tenancyId, provider,
+                                          newCredential, activeType, now, now,
+                                          CredentialState.ACTIVE, null, name, wasDefault);
+    }
+
+    @Override
+    @Transactional
+    public void revokeByName(String actorId, String provider, String tenancyId, String name) {
+        boolean wasDefault = em.createQuery(
+                                       "SELECT e.isDefault FROM StaticCredentialEntity e WHERE e.actorId = :actorId " +
+                                       "AND e.provider = :provider AND e.tenancyId = :tenancyId " +
+                                       "AND e.name = :name AND e.status = :status",
+                                       Boolean.class)
+                               .setParameter("actorId", actorId)
+                               .setParameter("provider", provider)
+                               .setParameter("tenancyId", tenancyId)
+                               .setParameter("name", name)
+                               .setParameter("status", CredentialState.ACTIVE)
+                               .getResultStream().findFirst().orElse(false);
+
+        em.createQuery(
+                  "UPDATE StaticCredentialEntity SET status = :revoked, updatedAt = :now " +
+                  "WHERE actorId = :actorId AND provider = :provider " +
+                  "AND tenancyId = :tenancyId AND name = :name AND status != :revoked")
+          .setParameter("revoked", CredentialState.REVOKED)
+          .setParameter("now", Instant.now())
+          .setParameter("actorId", actorId)
+          .setParameter("provider", provider)
+          .setParameter("tenancyId", tenancyId)
+          .setParameter("name", name)
+          .executeUpdate();
+
+        if (wasDefault) {
+            em.createQuery(
+                      "FROM StaticCredentialEntity WHERE actorId = :actorId " +
+                      "AND provider = :provider AND tenancyId = :tenancyId " +
+                      "AND status = :status ORDER BY createdAt ASC",
+                      StaticCredentialEntity.class)
+              .setParameter("actorId", actorId)
+              .setParameter("provider", provider)
+              .setParameter("tenancyId", tenancyId)
+              .setParameter("status", CredentialState.ACTIVE)
+              .setMaxResults(1)
+              .getResultStream()
+              .findFirst()
+              .ifPresent(e -> {
+                  e.isDefault = true;
+                  e.updatedAt = Instant.now();
+              });
+        }
+    }
+
+
+    @Override
+    @Transactional
     public void revoke(String actorId, String provider, String tenancyId) {
         em.createQuery(
                 "UPDATE StaticCredentialEntity SET status = :revoked, updatedAt = :now " +

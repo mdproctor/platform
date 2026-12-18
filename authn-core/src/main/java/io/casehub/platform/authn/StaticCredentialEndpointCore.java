@@ -82,6 +82,30 @@ public class StaticCredentialEndpointCore {
         credentialStore.revoke(actorId, provider, tenancyId);
     }
 
+    @PlatformMutation("Rotate a named static credential — issues new value, grace-periods old")
+    public CredentialResponse rotateCredentialByName(
+            @PathParam String provider,
+            @PathParam String name,
+            @ContextParam("actorId") String actorId,
+            @ContextParam("tenancyId") String tenancyId) {
+        var rawCredential = generateCredential();
+        var rotated       = credentialStore.rotateByName(actorId, provider, tenancyId, name, rawCredential);
+        return new CredentialResponse(rotated.provider(), rotated.type(), rotated.state(),
+                                      rawCredential, rotated.createdAt(), rotated.expiresAt(),
+                                      rotated.name(), rotated.isDefault());
+    }
+
+    @PlatformMutation("Revoke a named static credential immediately")
+    @RestMethod(HttpMethod.DELETE)
+    public void revokeCredentialByName(
+            @PathParam String provider,
+            @PathParam String name,
+            @ContextParam("actorId") String actorId,
+            @ContextParam("tenancyId") String tenancyId) {
+        credentialStore.revokeByName(actorId, provider, tenancyId, name);
+    }
+
+
     private String generateCredential() {
         byte[] bytes = new byte[CREDENTIAL_BYTES];
         secureRandom.nextBytes(bytes);

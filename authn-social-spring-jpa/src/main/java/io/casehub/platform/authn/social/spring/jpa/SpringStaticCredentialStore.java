@@ -168,6 +168,74 @@ public class SpringStaticCredentialStore implements StaticCredentialStore {
 
     @Override
     @Transactional
+    public StaticCredentialRecord rotateByName(String actorId, String provider,
+                                               String tenancyId, String name, String newCredential) {
+        var now = Instant.now();
+        var existing = repo.findByActorIdAndProviderAndTenancyIdAndNameAndStatusNot(
+                actorId, provider, tenancyId, name, CredentialState.REVOKED);
+
+        CredentialType activeType = CredentialType.API_KEY;
+        boolean        wasDefault = false;
+        for (var entity : existing) {
+            if (entity.status == CredentialState.GRACE_PERIOD) {
+                entity.status    = CredentialState.REVOKED;
+                entity.updatedAt = now;
+                repo.save(entity);
+            } else if (entity.status == CredentialState.ACTIVE) {
+                activeType       = entity.type;
+                wasDefault       = entity.isDefault;
+                entity.status    = CredentialState.GRACE_PERIOD;
+                entity.expiresAt = now.plus(gracePeriodTtl);
+                entity.updatedAt = now;
+                entity.isDefault = false;
+                repo.save(entity);
+            }
+        }
+
+        var newEntity = new StaticCredentialEntity();
+        newEntity.id             = UUIDv7.generate();
+        newEntity.actorId        = actorId;
+        newEntity.provider       = provider;
+        newEntity.tenancyId      = tenancyId;
+        newEntity.credentialHash = CredentialHasher.sha256Hex(newCredential);
+        newEntity.type           = activeType;
+        newEntity.status         = CredentialState.ACTIVE;
+        newEntity.createdAt      = now;
+        newEntity.updatedAt      = now;
+        newEntity.name           = name;
+        newEntity.isDefault      = wasDefault;
+        repo.save(newEntity);
+
+        return new StaticCredentialRecord(actorId, tenancyId, provider,
+                                          newCredential, activeType, now, now,
+                                          CredentialState.ACTIVE, null, name, wasDefault);
+    }
+
+    @Override
+    @Transactional
+    public void revokeByName(String actorId, String provider, String tenancyId, String name) {
+        var entity = repo.findByActorIdAndProviderAndTenancyIdAndNameAndStatus(
+                actorId, provider, tenancyId, name, CredentialState.ACTIVE);
+        boolean wasDefault = entity.map(e -> e.isDefault).orElse(false);
+
+        repo.revokeByActorIdAndProviderAndTenancyIdAndName(
+                actorId, provider, tenancyId, name,
+                CredentialState.REVOKED, Instant.now());
+
+        if (wasDefault) {
+            repo.findFirstByActorIdAndProviderAndTenancyIdAndStatusOrderByCreatedAtAsc(
+                        actorId, provider, tenancyId, CredentialState.ACTIVE)
+                .ifPresent(e -> {
+                    e.isDefault = true;
+                    e.updatedAt = Instant.now();
+                    repo.save(e);
+                });
+        }
+    }
+
+
+    @Override
+    @Transactional
     public void revoke(String actorId, String provider, String tenancyId) {
         repo.revokeByActorIdAndProviderAndTenancyId(
                 actorId, provider, tenancyId,

@@ -78,4 +78,16 @@ public interface StaticCredentialRepository extends JpaRepository<StaticCredenti
 
     Optional<StaticCredentialEntity> findFirstByActorIdAndProviderAndTenancyIdAndStatusOrderByCreatedAtAsc(
             String actorId, String provider, String tenancyId, CredentialState status);
+
+    List<StaticCredentialEntity> findByActorIdAndProviderAndTenancyIdAndNameAndStatusNot(
+            String actorId, String provider, String tenancyId, String name, CredentialState status);
+
+    @Modifying
+    @Query("UPDATE StaticCredentialEntity SET status = :newStatus, updatedAt = :now " +
+           "WHERE actorId = :actorId AND provider = :provider " +
+           "AND tenancyId = :tenancyId AND name = :name AND status != :newStatus")
+    int revokeByActorIdAndProviderAndTenancyIdAndName(
+            String actorId, String provider, String tenancyId, String name,
+            CredentialState newStatus, Instant now);
+
 }

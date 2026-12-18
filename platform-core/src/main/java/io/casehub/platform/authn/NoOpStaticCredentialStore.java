@@ -41,4 +41,15 @@ public class NoOpStaticCredentialStore implements StaticCredentialStore {
 
     @Override
     public void setDefault(String actorId, String provider, String tenancyId, String name) {}
+
+    @Override
+    public StaticCredentialRecord rotateByName(String actorId, String provider,
+                                               String tenancyId, String name, String newCredential) {
+        return new StaticCredentialRecord(actorId, tenancyId, provider, newCredential,
+                                          io.casehub.platform.api.authn.CredentialType.API_KEY,
+                                          java.time.Instant.now(), java.time.Instant.now(), null, null, name, false);
+    }
+
+    @Override
+    public void revokeByName(String actorId, String provider, String tenancyId, String name) {}
 }

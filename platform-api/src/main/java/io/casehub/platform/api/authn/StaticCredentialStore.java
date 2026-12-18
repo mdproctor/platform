@@ -22,6 +22,16 @@ public interface StaticCredentialStore {
         throw new UnsupportedOperationException("revoke not supported");
     }
 
+    default StaticCredentialRecord rotateByName(String actorId, String provider,
+                                                String tenancyId, String name, String newCredential) {
+        throw new UnsupportedOperationException("rotateByName not supported");
+    }
+
+    default void revokeByName(String actorId, String provider, String tenancyId, String name) {
+        throw new UnsupportedOperationException("revokeByName not supported");
+    }
+
+
     default Optional<StaticCredentialRecord> findByName(String actorId, String provider,
                                                         String tenancyId, String name) {
         return Optional.empty();
