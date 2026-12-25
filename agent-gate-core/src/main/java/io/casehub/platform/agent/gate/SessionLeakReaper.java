@@ -52,14 +52,14 @@ public class SessionLeakReaper {
 
             if (held.compareTo(maxRegistryAge) > 0) {
                 try {
-                    entry.session().close(FORCE_CLOSE_TIMEOUT);
+                    entry.session().close();
                     LOG.warning(String.format(
-                        "Evicted stale GatedAgentSession: sessionId=%d, held for %s — closed and semaphore recovered",
+                        "Evicted stale session: sessionId=%d, held for %s — closed and semaphore recovered",
                         entry.id(), held));
                 } catch (Exception e) {
                     registry.deregister(entry.id());
                     LOG.log(Level.WARNING, String.format(
-                        "Evicted stale GatedAgentSession: sessionId=%d, held for %s — close failed, semaphore slot permanently leaked",
+                        "Evicted stale session: sessionId=%d, held for %s — close failed, semaphore slot permanently leaked",
                         entry.id(), held), e);
                 }
                 continue;
@@ -67,13 +67,13 @@ public class SessionLeakReaper {
 
             if (forceCloseEnabled && held.compareTo(forceCloseThreshold) > 0) {
                 try {
-                    entry.session().close(FORCE_CLOSE_TIMEOUT);
+                    entry.session().close();
                     LOG.warning(String.format(
-                        "Force-closed leaked GatedAgentSession: sessionId=%d, held for %s, created at %s",
+                        "Force-closed leaked session: sessionId=%d, held for %s, created at %s",
                         entry.id(), held, entry.createdAt()));
                 } catch (Exception e) {
                     LOG.log(Level.WARNING, String.format(
-                        "Failed to force-close leaked GatedAgentSession: sessionId=%d, held for %s",
+                        "Failed to force-close leaked session: sessionId=%d, held for %s",
                         entry.id(), held), e);
                 }
                 continue;
@@ -81,7 +81,7 @@ public class SessionLeakReaper {
 
             if (held.compareTo(warnThreshold) > 0) {
                 LOG.warning(String.format(
-                    "Leaked GatedAgentSession detected: sessionId=%d, held for %s, created at %s",
+                    "Leaked session detected: sessionId=%d, held for %s, created at %s",
                     entry.id(), held, entry.createdAt()));
             }
         }

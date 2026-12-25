@@ -10,23 +10,23 @@ public class SessionRegistry {
     private final AtomicLong idCounter = new AtomicLong();
     private final ConcurrentHashMap<Long, TrackedSession> sessions = new ConcurrentHashMap<>();
 
-    public record TrackedSession(long id, GatedAgentSession session, Instant createdAt) {}
+    public record TrackedSession(long id, AutoCloseable session, Instant createdAt) {}
 
     public long nextId() {
         return idCounter.incrementAndGet();
     }
 
-    public long register(GatedAgentSession session) {
+    public long register(AutoCloseable session) {
         long id = nextId();
         sessions.put(id, new TrackedSession(id, session, Instant.now()));
         return id;
     }
 
-    public void register(long id, GatedAgentSession session) {
+    public void register(long id, AutoCloseable session) {
         sessions.put(id, new TrackedSession(id, session, Instant.now()));
     }
 
-    public void registerWithTimestamp(long id, GatedAgentSession session, Instant createdAt) {
+    public void registerWithTimestamp(long id, AutoCloseable session, Instant createdAt) {
         sessions.put(id, new TrackedSession(id, session, createdAt));
     }
 
