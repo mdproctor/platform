@@ -75,7 +75,7 @@ Conditional wrapping: each decorator is only added to the chain if its dependenc
 New record in `agent-api` (zero-dependency):
 
 ```java
-public record GuardrailContext(String systemPrompt, String userPrompt, String model) {}
+public record GuardrailContext(String systemPrompt, String userPrompt, String model, ResponseFormat responseFormat) {}
 ```
 
 SPI signature changes:

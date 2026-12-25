@@ -23,7 +23,7 @@
 
 ## D3: Guardrail SPI parameter type
 
-**Choice:** New `GuardrailContext` record — `record GuardrailContext(String systemPrompt, String userPrompt, String model)`
+**Choice:** New `GuardrailContext` record — `record GuardrailContext(String systemPrompt, String userPrompt, String model, ResponseFormat responseFormat)`
 **Alternatives:**
 - Raw strings — simplest but loses extensibility; adding a field later changes the SPI signature
 - Keep AgentSessionConfig — avoids changing guardrail implementations but retains a type that conceptually belongs to the deleted AgentProvider interface
