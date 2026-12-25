@@ -24,12 +24,40 @@ public class ChatModelRouterManualConfig {
             List<ChatModelBackend> backends,
             ModelRegistry modelRegistry,
             @Value("${casehub.platform.agent.default-backend:claude}") String defaultBackend,
-            @Value("${casehub.platform.agent.chat-timeout:PT2M}") String chatTimeout) {
+            @Value("${casehub.platform.agent.chat-timeout:PT2M}") String chatTimeout,
+            @Value("${casehub.guardrail.output.max-reprompts:3}") int maxReprompts,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) io.casehub.platform.agent.gate.AgentGateProperties gateProperties,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) List<io.casehub.platform.agent.guardrail.InputGuardrail> inputGuardrails,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) List<io.casehub.platform.agent.guardrail.OutputGuardrail> outputGuardrails,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) io.casehub.platform.nlp.intent.ReflexEvaluator reflexEvaluator,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) io.casehub.platform.nlp.intent.ReflexConfig reflexConfig) {
+
         java.util.Map<String, ChatModel> backendMap = new java.util.LinkedHashMap<>();
         backends.forEach(b -> backendMap.put(b.key(), b.chatModel()));
-        ChatModel routing  = new RoutingChatModel(backendMap, modelRegistry, defaultBackend, null);
-        ChatModel observed = new io.casehub.platform.agent.router.ObservingChatModel(routing);
-        return new io.casehub.platform.agent.router.TimeoutChatModel(observed,
-                                                                     java.time.Duration.parse(chatTimeout));
+
+        ChatModel chain = new RoutingChatModel(backendMap, modelRegistry, defaultBackend, null);
+        chain = new io.casehub.platform.agent.router.ObservingChatModel(chain);
+        chain = new io.casehub.platform.agent.router.TimeoutChatModel(chain, java.time.Duration.parse(chatTimeout));
+
+        if (gateProperties != null) {
+            chain = new io.casehub.platform.agent.gate.GatedChatModel(chain, gateProperties);
+        }
+
+        if (outputGuardrails != null && !outputGuardrails.isEmpty()) {
+            chain = new io.casehub.platform.agent.guardrail.OutputGuardrailChatModel(chain, outputGuardrails, maxReprompts);
+        }
+
+        if (reflexEvaluator != null && reflexConfig != null) {
+            var namespaces = reflexConfig.namespaces().orElse(java.util.List.of());
+            if (!namespaces.isEmpty()) {
+                chain = new io.casehub.platform.nlp.intent.ReflexChatModel(chain, reflexEvaluator, namespaces);
+            }
+        }
+
+        if (inputGuardrails != null && !inputGuardrails.isEmpty()) {
+            chain = new io.casehub.platform.agent.guardrail.InputGuardrailChatModel(chain, inputGuardrails);
+        }
+
+        return chain;
     }
 }

@@ -14,32 +14,47 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 
-import java.util.ArrayList;
-import java.util.List;
-
 @ApplicationScoped
 public class RouterBeans {
 
     @Inject
-    BackendInstanceRegistry                                         registry;
+    BackendInstanceRegistry                                          registry;
     @Inject
-    ModelRegistry                                                   modelRegistry;
-    @Inject
-    @Any
-    Instance<AgentManifestResult>                                   manifestResult;
+    ModelRegistry                                                    modelRegistry;
     @Inject
     @Any
-    Instance<io.casehub.platform.agent.session.SessionPoolRegistry> poolRegistryInstance;
+    Instance<AgentManifestResult>                                    manifestResult;
     @Inject
     @Any
-    Instance<io.casehub.platform.api.model.ModelAvailabilityFilter> availabilityFilterInstance;
+    Instance<io.casehub.platform.agent.session.SessionPoolRegistry>  poolRegistryInstance;
     @Inject
     @Any
-    Instance<ChatModelBackend>                                      chatModelBackends;
+    Instance<io.casehub.platform.api.model.ModelAvailabilityFilter>  availabilityFilterInstance;
+    @Inject
+    @Any
+    Instance<ChatModelBackend>                                       chatModelBackends;
     @Inject
     @Any
     Instance<io.casehub.platform.agent.router.EmbeddingModelBackend> embeddingModelBackends;
+    @Inject
+    @Any
+    Instance<io.casehub.platform.agent.guardrail.InputGuardrail>     inputGuardrails;
+    @Inject
+    @Any
+    Instance<io.casehub.platform.agent.guardrail.OutputGuardrail>    outputGuardrails;
+    @Inject
+    @Any
+    Instance<io.casehub.platform.agent.gate.AgentGateProperties>     gatePropertiesInstance;
+    @Inject
+    @Any
+    Instance<io.casehub.platform.nlp.intent.ReflexEvaluator>         reflexEvaluatorInstance;
+    @Inject
+    @Any
+    Instance<io.casehub.platform.nlp.intent.ReflexConfig>            reflexConfigInstance;
 
+    @org.eclipse.microprofile.config.inject.ConfigProperty(
+            name = "casehub.guardrail.output.max-reprompts", defaultValue = "3")
+    int maxReprompts;
 
     @Produces
     @ApplicationScoped
@@ -71,22 +86,48 @@ public class RouterBeans {
                                               defaultValue = "PT2M") String chatTimeout) {
         java.util.Map<String, ChatModel> backendMap = new java.util.LinkedHashMap<>();
         chatModelBackends.forEach(b -> backendMap.put(b.key(), b.chatModel()));
-        ChatModel routing  = new RoutingChatModel(backendMap, modelRegistry, config.defaultBackend(), null);
-        ChatModel observed = new io.casehub.platform.agent.router.ObservingChatModel(routing);
-        return new io.casehub.platform.agent.router.TimeoutChatModel(observed,
-                                                                     java.time.Duration.parse(chatTimeout));
+
+        var aliases     = manifestResult.isResolvable() ? manifestResult.get().aliases() : java.util.Map.<String, io.casehub.platform.api.model.ModelChain>of();
+        var availFilter = availabilityFilterInstance.isResolvable() ? availabilityFilterInstance.get() : null;
+
+        ChatModel chain = new RoutingChatModel(backendMap, modelRegistry, config.defaultBackend(), null, aliases, availFilter);
+        chain = new io.casehub.platform.agent.router.ObservingChatModel(chain);
+        chain = new io.casehub.platform.agent.router.TimeoutChatModel(chain, java.time.Duration.parse(chatTimeout));
+
+        if (gatePropertiesInstance.isResolvable()) {
+            chain = new io.casehub.platform.agent.gate.GatedChatModel(chain, gatePropertiesInstance.get());
+        }
+
+        java.util.List<io.casehub.platform.agent.guardrail.OutputGuardrail> outputList = new java.util.ArrayList<>();
+        outputGuardrails.forEach(outputList::add);
+        if (!outputList.isEmpty()) {
+            chain = new io.casehub.platform.agent.guardrail.OutputGuardrailChatModel(chain, outputList, maxReprompts);
+        }
+
+        if (reflexEvaluatorInstance.isResolvable() && reflexConfigInstance.isResolvable()) {
+            var namespaces = reflexConfigInstance.get().namespaces().orElse(java.util.List.of());
+            if (!namespaces.isEmpty()) {
+                chain = new io.casehub.platform.nlp.intent.ReflexChatModel(chain, reflexEvaluatorInstance.get(), namespaces);
+            }
+        }
+
+        java.util.List<io.casehub.platform.agent.guardrail.InputGuardrail> inputList = new java.util.ArrayList<>();
+        inputGuardrails.forEach(inputList::add);
+        if (!inputList.isEmpty()) {
+            chain = new io.casehub.platform.agent.guardrail.InputGuardrailChatModel(chain, inputList);
+        }
+
+        return chain;
     }
 
     @Produces
     @ApplicationScoped
     @io.quarkus.arc.DefaultBean
     public dev.langchain4j.model.embedding.EmbeddingModel routingEmbeddingModel(
-            io.casehub.platform.agent.router.config.RoutingAgentConfig config) {
-        List<io.casehub.platform.agent.router.EmbeddingModelBackend> backendList = new ArrayList<>();
+            RoutingAgentConfig config) {
+        java.util.List<io.casehub.platform.agent.router.EmbeddingModelBackend> backendList = new java.util.ArrayList<>();
         embeddingModelBackends.forEach(backendList::add);
         return new io.casehub.platform.agent.router.RoutingEmbeddingModel(
                 backendList, modelRegistry, config.defaultBackend());
     }
-
-
 }
