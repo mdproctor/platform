@@ -24,8 +24,10 @@ public class InputGuardrailDecorator implements AgentProvider {
 
     @Override
     public Multi<AgentEvent> invoke(AgentSessionConfig config) {
+        var context = new GuardrailContext(config.systemPrompt(), config.userPrompt(),
+                                           config.model(), config.responseFormat());
         for (InputGuardrail g : guardrails) {
-            GuardrailResult result = g.validate(config);
+            GuardrailResult result = g.validate(context);
             if (result instanceof GuardrailResult.Fail f) {
                 return Multi.createFrom().failure(new GuardrailException(f.reason()));
             }

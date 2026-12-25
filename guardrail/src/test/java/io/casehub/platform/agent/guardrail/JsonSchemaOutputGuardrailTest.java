@@ -1,6 +1,5 @@
 package io.casehub.platform.agent.guardrail;
 
-import io.casehub.platform.agent.AgentSessionConfig;
 import io.casehub.platform.agent.ResponseFormat;
 import org.junit.jupiter.api.Test;
 
@@ -12,31 +11,31 @@ class JsonSchemaOutputGuardrailTest {
 
     @Test
     void passesWhenNoResponseFormat() {
-        var config = AgentSessionConfig.of("sys", "user");
-        var result = guardrail.validate("{}", config);
+        var context = new GuardrailContext("sys", "user", null, null);
+        var result = guardrail.validate("{}", context);
         assertThat(result).isInstanceOf(GuardrailResult.Pass.class);
     }
 
     @Test
     void passesWhenTextFormat() {
-        var config = AgentSessionConfig.of("sys", "user");
-        var result = guardrail.validate("plain text", config);
+        var context = new GuardrailContext("sys", "user", null, null);
+        var result = guardrail.validate("plain text", context);
         assertThat(result).isInstanceOf(GuardrailResult.Pass.class);
     }
 
     @Test
     void passesWhenValidJson() {
-        var config = AgentSessionConfig.of("sys", "user")
-            .withResponseFormat(ResponseFormat.json("test", "{\"type\":\"object\"}"));
-        var result = guardrail.validate("{\"name\":\"Alice\"}", config);
+        var context = new GuardrailContext("sys", "user", null,
+            ResponseFormat.json("test", "{\"type\":\"object\"}"));
+        var result = guardrail.validate("{\"name\":\"Alice\"}", context);
         assertThat(result).isInstanceOf(GuardrailResult.Pass.class);
     }
 
     @Test
     void failsWhenInvalidJson() {
-        var config = AgentSessionConfig.of("sys", "user")
-            .withResponseFormat(ResponseFormat.json("test", "{\"type\":\"object\"}"));
-        var result = guardrail.validate("not json at all", config);
+        var context = new GuardrailContext("sys", "user", null,
+            ResponseFormat.json("test", "{\"type\":\"object\"}"));
+        var result = guardrail.validate("not json at all", context);
         assertThat(result).isInstanceOf(GuardrailResult.Fail.class);
         assertThat(((GuardrailResult.Fail) result).reason()).contains("not valid JSON");
     }

@@ -62,7 +62,7 @@ class InputGuardrailDecoratorTest {
     public static class ToggleGuardrail implements InputGuardrail {
         static volatile boolean block = false;
         @Override
-        public GuardrailResult validate(AgentSessionConfig config) {
+        public GuardrailResult validate(GuardrailContext context) {
             if (block) return new GuardrailResult.Fail("blocked");
             return new GuardrailResult.Pass();
         }

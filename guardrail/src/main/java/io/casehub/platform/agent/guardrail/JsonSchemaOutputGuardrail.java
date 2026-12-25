@@ -1,6 +1,5 @@
 package io.casehub.platform.agent.guardrail;
 
-import io.casehub.platform.agent.AgentSessionConfig;
 import io.casehub.platform.agent.ResponseFormatType;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -11,9 +10,9 @@ public class JsonSchemaOutputGuardrail implements OutputGuardrail {
         new com.fasterxml.jackson.databind.ObjectMapper();
 
     @Override
-    public GuardrailResult validate(String response, AgentSessionConfig originalConfig) {
-        if (originalConfig.responseFormat() == null
-                || originalConfig.responseFormat().type() == ResponseFormatType.TEXT) {
+    public GuardrailResult validate(String response, GuardrailContext originalContext) {
+        if (originalContext.responseFormat() == null
+            || originalContext.responseFormat().type() == ResponseFormatType.TEXT) {
             return new GuardrailResult.Pass();
         }
         try {

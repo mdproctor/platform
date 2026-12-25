@@ -34,11 +34,28 @@ public class OutputGuardrailDecorator implements AgentProvider {
         if (guardrails.isUnsatisfied()) {
             return stream;
         }
+        var context = new GuardrailContext(config.systemPrompt(), config.userPrompt(),
+                                           config.model(), config.responseFormat());
         List<OutputGuardrail> sorted = guardrails.stream().toList();
-        return GuardrailStreamOperator.validate(
-            stream, sorted, config, maxReprompts,
-            reprompt -> delegate.invoke(config.withUserPrompt(reprompt))
-        );
+        return stream.collect().asList()
+                     .onItem().transformToMulti(events -> {
+                    String text = events.stream()
+                                        .filter(e -> e instanceof AgentEvent.TextDelta)
+                                        .map(e -> ((AgentEvent.TextDelta) e).text())
+                                        .reduce("", String::concat);
+                    for (OutputGuardrail g : sorted) {
+                        GuardrailResult result = g.validate(text, context);
+                        switch (result) {
+                            case GuardrailResult.Pass p -> {}
+                            case GuardrailResult.Fail f -> throw new GuardrailException(f.reason());
+                            case GuardrailResult.Reprompt r -> {
+                                if (maxReprompts <= 0) {throw new GuardrailException("Max reprompts exceeded");}
+                                return delegate.invoke(config.withUserPrompt(r.repromptMessage()));
+                            }
+                        }
+                    }
+                    return Multi.createFrom().iterable(events);
+                });
     }
 
     @Override
