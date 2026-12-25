@@ -1,78 +1,83 @@
 package io.casehub.platform.agent.claude.quarkus;
 
-import io.casehub.platform.agent.CachePolicy;
-import io.casehub.platform.agent.claude.AnthropicChatModelProperties;
-import io.casehub.platform.agent.claude.AnthropicNativeChatModel;
 import io.casehub.platform.agent.claude.config.AnthropicChatModelConfig;
-import io.casehub.platform.agent.config.AgentManifestResult;
 import io.casehub.platform.agent.router.ChatModelBackend;
 import io.casehub.platform.agent.router.SimpleChatModelBackend;
-import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 
-import java.util.Map;
-import java.util.Optional;
-
-@Startup
 @ApplicationScoped
 public class ClaudeBeans {
 
+    @Inject
+    AnthropicChatModelConfig anthropicConfig;
 
-    static Map<String, String> manifestProps(Instance<AgentManifestResult> manifest, String vendor) {
-        return manifest.isResolvable()
-               ? manifest.get().providers().getOrDefault(vendor, Map.of())
-               : Map.of();
+    @Inject
+    jakarta.enterprise.inject.Instance<VertexChatModelConfig> vertexConfig;
+
+    @Inject
+    @io.smallrye.config.ConfigMapping(prefix = "casehub.platform.agent")
+    AgentVendorConfig vendorConfig;
+
+    @Produces
+    @ApplicationScoped
+    public ChatModelBackend chatModelBackend() {
+        String vendor = vendorConfig.vendor();
+        dev.langchain4j.model.chat.ChatModel model = switch (vendor) {
+            case "anthropic" -> {
+                var builder = dev.langchain4j.model.anthropic.AnthropicChatModel.builder()
+                                                                                .modelName(anthropicConfig.defaultModel())
+                                                                                .maxTokens(anthropicConfig.maxTokens())
+                                                                                .cacheSystemMessages(anthropicConfig.cacheSystemMessages())
+                                                                                .cacheTools(anthropicConfig.cacheTools());
+                anthropicConfig.apiKey().ifPresent(builder::apiKey);
+                yield builder.build();
+            }
+            case "vertex" -> {
+                var vc = vertexConfig.get();
+                var builder = dev.langchain4j.model.vertexai.anthropic.VertexAiAnthropicChatModel.builder()
+                                                                                                 .project(vc.project().orElseThrow(() ->
+                                                                                                                                           new IllegalStateException("casehub.platform.agent.vertex.project is required when vendor=vertex")))
+                                                                                                 .location(vc.location())
+                                                                                                 .modelName(vc.model())
+                                                                                                 .maxTokens(vc.maxTokens())
+                                                                                                 .enablePromptCaching(vc.enablePromptCaching());
+                yield builder.build();
+            }
+            default -> throw new IllegalArgumentException("Unknown agent vendor: " + vendor
+                                                          + ". Supported: anthropic, vertex");
+        };
+        return new SimpleChatModelBackend(vendor, model);
     }
 
-
-    static AnthropicChatModelProperties resolveAnthropicProperties(Map<String, String> mp,
-                                                                   AnthropicChatModelConfig config) {
-        return new AnthropicChatModelProperties() {
-            public Optional<String> apiKey() {return config.apiKey();}
-
-            public String defaultModel()     {return mp.getOrDefault("default-model", config.defaultModel());}
-
-            public int maxTokens() {
-                String val = mp.get("max-tokens");
-                return val != null ? Integer.parseInt(val) : config.maxTokens();
+    @Produces
+    @ApplicationScoped
+    public dev.langchain4j.model.chat.StreamingChatModel streamingChatModel() {
+        String vendor = vendorConfig.vendor();
+        return switch (vendor) {
+            case "anthropic" -> {
+                var builder = dev.langchain4j.model.anthropic.AnthropicStreamingChatModel.builder()
+                                                                                         .modelName(anthropicConfig.defaultModel())
+                                                                                         .maxTokens(anthropicConfig.maxTokens());
+                anthropicConfig.apiKey().ifPresent(builder::apiKey);
+                yield builder.build();
             }
-
-            public CachePolicy cachePolicy() {
-                String val = mp.get("cache-policy");
-                return val != null ? CachePolicy.valueOf(val) : config.cachePolicy();
+            case "vertex" -> {
+                var vc = vertexConfig.get();
+                var builder = dev.langchain4j.model.vertexai.anthropic.VertexAiAnthropicStreamingChatModel.builder()
+                                                                                                          .project(vc.project().orElseThrow(() ->
+                                                                                                                                                    new IllegalStateException("casehub.platform.agent.vertex.project is required when vendor=vertex")))
+                                                                                                          .location(vc.location())
+                                                                                                          .modelName(vc.model());
+                yield builder.build();
             }
+            default -> throw new IllegalArgumentException("Unknown agent vendor: " + vendor);
         };
     }
 
-    @Produces
-    @ApplicationScoped
-    public ChatModelBackend anthropicChatModelBackend(AnthropicChatModelConfig config,
-                                                      Instance<AgentManifestResult> manifest) {
-        Map<String, String>          mp            = manifestProps(manifest, "anthropic");
-        AnthropicChatModelProperties props         = resolveAnthropicProperties(mp, config);
-        var                          clientBuilder = com.anthropic.client.okhttp.AnthropicOkHttpClient.builder();
-        props.apiKey().ifPresent(clientBuilder::apiKey);
-        AnthropicNativeChatModel chatModel = new AnthropicNativeChatModel(
-                clientBuilder.build(), props.defaultModel(),
-                props.maxTokens(), props.cachePolicy());
-        return new SimpleChatModelBackend("claude", chatModel);
+    @io.smallrye.config.ConfigMapping(prefix = "casehub.platform.agent")
+    public interface AgentVendorConfig {
+        @io.smallrye.config.WithDefault("anthropic")
+        String vendor();
     }
-
-    @Produces
-    @ApplicationScoped
-    public dev.langchain4j.model.chat.StreamingChatModel anthropicStreamingChatModel(
-            AnthropicChatModelConfig config,
-            Instance<AgentManifestResult> manifest) {
-        Map<String, String>          mp    = manifestProps(manifest, "anthropic");
-        AnthropicChatModelProperties props = resolveAnthropicProperties(mp, config);
-        var builder = dev.langchain4j.model.anthropic.AnthropicStreamingChatModel.builder()
-                                                                                 .modelName(props.defaultModel())
-                                                                                 .maxTokens(props.maxTokens());
-        props.apiKey().ifPresent(builder::apiKey);
-        return builder.build();
-    }
-
-
 }

@@ -1,27 +1,24 @@
 package io.casehub.platform.agent.claude.config;
 
-import io.casehub.platform.agent.CachePolicy;
-import io.casehub.platform.agent.claude.AnthropicChatModelProperties;
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 
 import java.util.Optional;
 
 @ConfigMapping(prefix = "casehub.platform.agent.anthropic")
-public interface AnthropicChatModelConfig extends AnthropicChatModelProperties {
+public interface AnthropicChatModelConfig {
 
-    @Override
     Optional<String> apiKey();
 
-    @Override
     @WithDefault("claude-sonnet-4-20250514")
     String defaultModel();
 
-    @Override
     @WithDefault("8192")
     int maxTokens();
 
-    @Override
-    @WithDefault("SYSTEM_AND_TOOLS")
-    CachePolicy cachePolicy();
+    @WithDefault("true")
+    boolean cacheSystemMessages();
+
+    @WithDefault("true")
+    boolean cacheTools();
 }
