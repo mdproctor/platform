@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <!-- Background -->
+  <rect width="820" height="420" fill="#fafafa" rx="4"/>
+
+  <!-- BEFORE column -->
+  <text x="200" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#374151">Before: CDI Decorator Chain</text>
+  <text x="200" y="46" text-anchor="middle" font-size="11" fill="#6b7280">AgentProvider — dual concern</text>
+
+  <!-- Before chain boxes -->
+  <g transform="translate(60,60)">
+    <rect width="280" height="34" rx="4" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#1e40af">InputGuardrailDecorator</text>
+    <text x="268" y="22" font-size="9" fill="#6b7280">P1400</text>
+  </g>
+  <g transform="translate(60,100)">
+    <rect width="280" height="34" rx="4" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#1e40af">ReflexAgentProvider</text>
+    <text x="268" y="22" font-size="9" fill="#6b7280">P1500</text>
+  </g>
+  <g transform="translate(60,140)">
+    <rect width="280" height="34" rx="4" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#1e40af">OutputGuardrailDecorator</text>
+    <text x="268" y="22" font-size="9" fill="#6b7280">P1600</text>
+  </g>
+  <g transform="translate(60,180)">
+    <rect width="280" height="34" rx="4" fill="#dbeafe" stroke="#93c5fd" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#1e40af">GatedAgentProvider</text>
+    <text x="268" y="22" font-size="9" fill="#6b7280">APP</text>
+  </g>
+  <g transform="translate(60,220)">
+    <rect width="280" height="34" rx="4" fill="#e0e7ff" stroke="#818cf8" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#3730a3">RoutingAgentProvider</text>
+  </g>
+
+  <!-- Dual concern annotation -->
+  <g transform="translate(60,268)">
+    <rect width="135" height="50" rx="3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+    <text x="68" y="20" text-anchor="middle" font-size="11" fill="#92400e">invoke(config)</text>
+    <text x="68" y="36" text-anchor="middle" font-size="10" fill="#b45309">Multi&lt;AgentEvent&gt;</text>
+  </g>
+  <g transform="translate(205,268)">
+    <rect width="135" height="50" rx="3" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+    <text x="68" y="20" text-anchor="middle" font-size="11" fill="#92400e">openSession(init)</text>
+    <text x="68" y="36" text-anchor="middle" font-size="10" fill="#b45309">AgentSession</text>
+  </g>
+  <text x="200" y="340" text-anchor="middle" font-size="10" fill="#dc2626">Each decorator wraps both concerns</text>
+
+  <!-- Arrows between before boxes -->
+  <line x1="200" y1="94" x2="200" y2="100" stroke="#93c5fd" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="200" y1="134" x2="200" y2="140" stroke="#93c5fd" stroke-width="1.5"/>
+  <line x1="200" y1="174" x2="200" y2="180" stroke="#93c5fd" stroke-width="1.5"/>
+  <line x1="200" y1="214" x2="200" y2="220" stroke="#818cf8" stroke-width="1.5"/>
+
+  <!-- Divider -->
+  <line x1="410" y1="20" x2="410" y2="400" stroke="#d1d5db" stroke-width="1" stroke-dasharray="4,4"/>
+
+  <!-- AFTER column -->
+  <text x="620" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#374151">After: Manual ChatModel Chain</text>
+  <text x="620" y="46" text-anchor="middle" font-size="11" fill="#6b7280">ChatModel.chat() — single concern</text>
+
+  <!-- After chain boxes -->
+  <g transform="translate(480,60)">
+    <rect width="280" height="34" rx="4" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#065f46">InputGuardrailChatModel</text>
+  </g>
+  <g transform="translate(480,100)">
+    <rect width="280" height="34" rx="4" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#065f46">ReflexChatModel</text>
+  </g>
+  <g transform="translate(480,140)">
+    <rect width="280" height="34" rx="4" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#065f46">OutputGuardrailChatModel</text>
+  </g>
+  <g transform="translate(480,180)">
+    <rect width="280" height="34" rx="4" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#065f46">GatedChatModel</text>
+  </g>
+  <g transform="translate(480,220)">
+    <rect width="280" height="34" rx="4" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#065f46">TimeoutChatModel</text>
+  </g>
+  <g transform="translate(480,260)">
+    <rect width="280" height="34" rx="4" fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#065f46">ObservingChatModel</text>
+  </g>
+  <g transform="translate(480,300)">
+    <rect width="280" height="34" rx="4" fill="#c7d2fe" stroke="#818cf8" stroke-width="1.5"/>
+    <text x="140" y="22" text-anchor="middle" font-size="12" fill="#3730a3">RoutingChatModel</text>
+  </g>
+
+  <!-- Session annotation -->
+  <g transform="translate(480,348)">
+    <rect width="280" height="46" rx="3" fill="#f0fdf4" stroke="#86efac" stroke-width="1" stroke-dasharray="3,2"/>
+    <text x="140" y="18" text-anchor="middle" font-size="11" fill="#166534">ChatMemorySession calls chat()</text>
+    <text x="140" y="34" text-anchor="middle" font-size="10" fill="#15803d">Sessions get the full chain for free</text>
+  </g>
+
+  <!-- Arrows between after boxes -->
+  <line x1="620" y1="94" x2="620" y2="100" stroke="#6ee7b7" stroke-width="1.5"/>
+  <line x1="620" y1="134" x2="620" y2="140" stroke="#6ee7b7" stroke-width="1.5"/>
+  <line x1="620" y1="174" x2="620" y2="180" stroke="#6ee7b7" stroke-width="1.5"/>
+  <line x1="620" y1="214" x2="620" y2="220" stroke="#6ee7b7" stroke-width="1.5"/>
+  <line x1="620" y1="254" x2="620" y2="260" stroke="#6ee7b7" stroke-width="1.5"/>
+  <line x1="620" y1="294" x2="620" y2="300" stroke="#818cf8" stroke-width="1.5"/>
+
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="4" refX="6" refY="2" orient="auto">
+      <path d="M0,0 L6,2 L0,4" fill="#93c5fd"/>
+    </marker>
+  </defs>
+</svg>
