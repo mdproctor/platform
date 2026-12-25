@@ -117,7 +117,7 @@ class RoutingChatModelTest {
 
         assertThatThrownBy(() -> router.chat(request))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("No ChatModel backend available");
+                .hasMessageContaining("No default backend configured");
     }
 
     private static ChatModel mockChatModel(String responseText) {
