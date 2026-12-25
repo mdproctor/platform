@@ -11,7 +11,7 @@ public final class AgentCorpus {
     private AgentCorpus() {}
 
     public static CorpusSeed<AgentSimulationInput, List<AgentEvent>> invoke(String tenancyId) {
-        return new CorpusSeed<AgentSimulationInput, List<AgentEvent>>(AgentProviderQN.INVOKE, tenancyId)
+        return new CorpusSeed<AgentSimulationInput, List<AgentEvent>>("agent-provider.invoke", tenancyId)
                 .withKeyExtractor(SimulatedAgentBackend.defaultKeyExtractor());
     }
 

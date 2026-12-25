@@ -4,7 +4,6 @@ import dev.langchain4j.model.chat.ChatModel;
 import io.casehub.platform.agent.BackendInstanceRegistry;
 import io.casehub.platform.agent.config.AgentManifestResult;
 import io.casehub.platform.agent.router.ChatModelBackend;
-import io.casehub.platform.agent.router.RoutingAgentProvider;
 import io.casehub.platform.agent.router.RoutingChatModel;
 import io.casehub.platform.agent.router.config.RoutingAgentConfig;
 import io.casehub.platform.api.model.ModelRegistry;
@@ -61,20 +60,6 @@ public class RouterBeans {
     @io.quarkus.arc.DefaultBean
     public io.casehub.platform.agent.router.InMemoryBackendInstanceRegistry backendInstanceRegistry() {
         return new io.casehub.platform.agent.router.InMemoryBackendInstanceRegistry();
-    }
-
-    @Produces
-    @ApplicationScoped
-    public RoutingAgentProvider routingAgentProvider(RoutingAgentConfig config) {
-        var manifest = manifestResult.isResolvable()
-                       ? java.util.Optional.of(manifestResult.get())
-                       : java.util.Optional.<AgentManifestResult>empty();
-        var availabilityFilter = availabilityFilterInstance.isResolvable()
-                                 ? availabilityFilterInstance.get() : null;
-        var poolRegistry = poolRegistryInstance.isResolvable()
-                           ? poolRegistryInstance.get() : null;
-        return RoutingAgentProvider.create(registry, config.defaultBackend(),
-                                           modelRegistry, manifest, availabilityFilter, poolRegistry);
     }
 
     @Produces

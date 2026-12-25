@@ -1,7 +1,6 @@
 package io.casehub.platform.agent.gate.spring;
 
 import io.casehub.platform.agent.gate.AgentGateProperties;
-import io.casehub.platform.agent.gate.GatedAgentProviderWrapper;
 import io.casehub.platform.agent.gate.SessionLeakReaper;
 import io.casehub.platform.agent.gate.SessionRegistry;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -14,16 +13,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 
 @AutoConfiguration
 @AutoConfigureAfter(name = "io.casehub.platform.agent.router.spring.AgentRouterAutoConfiguration")
-@ConditionalOnClass(GatedAgentProviderWrapper.class)
+@ConditionalOnClass(io.casehub.platform.agent.gate.GatedChatModel.class)
 @EnableConfigurationProperties(AgentGateSpringProperties.class)
 @EnableScheduling
 public class AgentGateSpringAutoConfiguration {
-
-    @Bean
-    static AgentGateBeanPostProcessor agentGateBeanPostProcessor(
-            AgentGateProperties properties, SessionRegistry registry) {
-        return new AgentGateBeanPostProcessor(properties, registry);
-    }
 
     @Bean
     SessionRegistry agentGateSessionRegistry() {

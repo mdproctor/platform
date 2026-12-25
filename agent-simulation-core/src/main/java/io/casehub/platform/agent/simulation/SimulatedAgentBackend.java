@@ -35,7 +35,7 @@ public class SimulatedAgentBackend implements AgentBackend {
     public Multi<AgentEvent> invoke(final AgentSessionConfig config) {
         if (simulation != null) {
             final Optional<SimulationStrategy<AgentSimulationInput, List<AgentEvent>>> strategy =
-                    simulation.strategyFor(AgentProviderQN.INVOKE);
+                    simulation.strategyFor("agent-provider.invoke");
             if (strategy.isPresent()) {
                 final AgentSimulationInput input = AgentSimulationInput.from(config);
                 if (strategy.get().canResolve(input)) {
