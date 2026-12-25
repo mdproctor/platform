@@ -13,71 +13,46 @@ public class ClaudeBeans {
     AnthropicChatModelConfig anthropicConfig;
 
     @Inject
-    jakarta.enterprise.inject.Instance<VertexChatModelConfig> vertexConfig;
-
-    @Inject
-    @io.smallrye.config.ConfigMapping(prefix = "casehub.platform.agent")
-    AgentVendorConfig vendorConfig;
+    jakarta.enterprise.inject.Instance<io.casehub.platform.agent.config.AgentManifestResult> manifest;
 
     @Produces
     @ApplicationScoped
     public ChatModelBackend chatModelBackend() {
-        String vendor = vendorConfig.vendor();
-        dev.langchain4j.model.chat.ChatModel model = switch (vendor) {
-            case "anthropic" -> {
-                var builder = dev.langchain4j.model.anthropic.AnthropicChatModel.builder()
-                                                                                .modelName(anthropicConfig.defaultModel())
-                                                                                .maxTokens(anthropicConfig.maxTokens())
-                                                                                .cacheSystemMessages(anthropicConfig.cacheSystemMessages())
-                                                                                .cacheTools(anthropicConfig.cacheTools());
-                anthropicConfig.apiKey().ifPresent(builder::apiKey);
-                yield builder.build();
-            }
-            case "vertex" -> {
-                var vc = vertexConfig.get();
-                var builder = dev.langchain4j.model.vertexai.anthropic.VertexAiAnthropicChatModel.builder()
-                                                                                                 .project(vc.project().orElseThrow(() ->
-                                                                                                                                           new IllegalStateException("casehub.platform.agent.vertex.project is required when vendor=vertex")))
-                                                                                                 .location(vc.location())
-                                                                                                 .modelName(vc.model())
-                                                                                                 .maxTokens(vc.maxTokens())
-                                                                                                 .enablePromptCaching(vc.enablePromptCaching());
-                yield builder.build();
-            }
-            default -> throw new IllegalArgumentException("Unknown agent vendor: " + vendor
-                                                          + ". Supported: anthropic, vertex");
-        };
-        return new SimpleChatModelBackend(vendor, model);
+        String vendor = resolveVendor();
+        var    props  = resolveProps(vendor);
+        return new SimpleChatModelBackend(vendor,
+                                          io.casehub.platform.agent.vendor.VendorChatModelFactory.create(vendor, props));
     }
 
     @Produces
     @ApplicationScoped
     public dev.langchain4j.model.chat.StreamingChatModel streamingChatModel() {
-        String vendor = vendorConfig.vendor();
-        return switch (vendor) {
-            case "anthropic" -> {
-                var builder = dev.langchain4j.model.anthropic.AnthropicStreamingChatModel.builder()
-                                                                                         .modelName(anthropicConfig.defaultModel())
-                                                                                         .maxTokens(anthropicConfig.maxTokens());
-                anthropicConfig.apiKey().ifPresent(builder::apiKey);
-                yield builder.build();
-            }
-            case "vertex" -> {
-                var vc = vertexConfig.get();
-                var builder = dev.langchain4j.model.vertexai.anthropic.VertexAiAnthropicStreamingChatModel.builder()
-                                                                                                          .project(vc.project().orElseThrow(() ->
-                                                                                                                                                    new IllegalStateException("casehub.platform.agent.vertex.project is required when vendor=vertex")))
-                                                                                                          .location(vc.location())
-                                                                                                          .modelName(vc.model());
-                yield builder.build();
-            }
-            default -> throw new IllegalArgumentException("Unknown agent vendor: " + vendor);
-        };
+        String vendor = resolveVendor();
+        var    props  = resolveProps(vendor);
+        return io.casehub.platform.agent.vendor.VendorChatModelFactory.createStreaming(vendor, props);
     }
 
-    @io.smallrye.config.ConfigMapping(prefix = "casehub.platform.agent")
-    public interface AgentVendorConfig {
-        @io.smallrye.config.WithDefault("anthropic")
-        String vendor();
+    private String resolveVendor() {
+        if (manifest.isResolvable()) {
+            var key = manifest.get().defaultBackendKey();
+            if (key != null) {return key;}
+        }
+        return "claude";
+    }
+
+    private java.util.Map<String, String> resolveProps(String vendor) {
+        var props = new java.util.LinkedHashMap<String, String>();
+        // Defaults from properties config
+        anthropicConfig.apiKey().ifPresent(k -> props.put("credential", k));
+        props.put("model", anthropicConfig.defaultModel());
+        props.put("max-tokens", String.valueOf(anthropicConfig.maxTokens()));
+        if (anthropicConfig.cacheSystemMessages()) {props.put("cacheSystemMessages", "true");}
+        if (anthropicConfig.cacheTools()) {props.put("cacheTools", "true");}
+        // Manifest overrides
+        if (manifest.isResolvable()) {
+            var manifestProps = manifest.get().providers().getOrDefault(vendor, java.util.Map.of());
+            props.putAll(manifestProps);
+        }
+        return props;
     }
 }

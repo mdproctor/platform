@@ -11,11 +11,35 @@ public class VendorChatModelFactory {
 
     public static ChatModel create(String vendor, Map<String, String> properties) {
         return switch (vendor.toLowerCase()) {
-            case "anthropic" -> buildAnthropic(properties);
+            case "anthropic", "claude" -> buildAnthropic(properties);
             case "vertex" -> buildVertex(properties);
             default -> throw new IllegalArgumentException("Unknown vendor: " + vendor);
         };
     }
+
+    public static dev.langchain4j.model.chat.StreamingChatModel createStreaming(String vendor, Map<String, String> properties) {
+        return switch (vendor.toLowerCase()) {
+            case "anthropic", "claude" -> buildAnthropicStreaming(properties);
+            case "vertex" -> buildVertexStreaming(properties);
+            default -> throw new IllegalArgumentException("Unknown streaming vendor: " + vendor);
+        };
+    }
+
+    private static dev.langchain4j.model.chat.StreamingChatModel buildAnthropicStreaming(Map<String, String> props) {
+        var builder = dev.langchain4j.model.anthropic.AnthropicStreamingChatModel.builder()
+                                                                                 .apiKey(requireProp(props, "credential"));
+        ifProp(props, "model", builder::modelName);
+        return builder.build();
+    }
+
+    private static dev.langchain4j.model.chat.StreamingChatModel buildVertexStreaming(Map<String, String> props) {
+        var builder = dev.langchain4j.model.vertexai.anthropic.VertexAiAnthropicStreamingChatModel.builder()
+                                                                                                  .project(requireProp(props, "project"))
+                                                                                                  .location(requireProp(props, "location"));
+        ifProp(props, "model", builder::modelName);
+        return builder.build();
+    }
+
 
     private static ChatModel buildAnthropic(Map<String, String> props) {
         var builder = AnthropicChatModel.builder()

@@ -13,37 +13,21 @@ public class ClaudeChatModelManualConfig {
     @Bean
     public ChatModelBackend chatModelBackend(
             AnthropicChatModelSpringProperties anthropicConfig,
-            @Value("${casehub.platform.agent.vendor:anthropic}") String vendor,
-            @Value("${casehub.platform.agent.vertex.project:}") String vertexProject,
-            @Value("${casehub.platform.agent.vertex.location:us-central1}") String vertexLocation,
-            @Value("${casehub.platform.agent.vertex.model:claude-sonnet-4-20250514}") String vertexModel,
-            @Value("${casehub.platform.agent.vertex.max-tokens:8192}") int vertexMaxTokens,
-            @Value("${casehub.platform.agent.vertex.enable-prompt-caching:true}") boolean vertexCaching) {
-        dev.langchain4j.model.chat.ChatModel model = switch (vendor) {
-            case "anthropic" -> {
-                var builder = dev.langchain4j.model.anthropic.AnthropicChatModel.builder()
-                                                                                .modelName(anthropicConfig.defaultModel())
-                                                                                .maxTokens(anthropicConfig.maxTokens())
-                                                                                .cacheSystemMessages(anthropicConfig.cacheSystemMessages())
-                                                                                .cacheTools(anthropicConfig.cacheTools());
-                anthropicConfig.apiKey().ifPresent(builder::apiKey);
-                yield builder.build();
-            }
-            case "vertex" -> {
-                if (vertexProject.isBlank()) {
-                    throw new IllegalStateException(
-                            "casehub.platform.agent.vertex.project is required when vendor=vertex");
-                }
-                yield dev.langchain4j.model.vertexai.anthropic.VertexAiAnthropicChatModel.builder()
-                                                                                         .project(vertexProject)
-                                                                                         .location(vertexLocation)
-                                                                                         .modelName(vertexModel)
-                                                                                         .maxTokens(vertexMaxTokens)
-                                                                                         .enablePromptCaching(vertexCaching)
-                                                                                         .build();
-            }
-            default -> throw new IllegalArgumentException("Unknown agent vendor: " + vendor);
-        };
-        return new SimpleChatModelBackend(vendor, model);
+            ObjectProvider<io.casehub.platform.agent.config.AgentManifestResult> manifest,
+            @Value("${casehub.platform.agent.default-backend:claude}") String defaultBackend) {
+        String vendor = defaultBackend;
+        var    props  = new java.util.LinkedHashMap<String, String>();
+        anthropicConfig.apiKey().ifPresent(k -> props.put("credential", k));
+        props.put("model", anthropicConfig.defaultModel());
+        props.put("max-tokens", String.valueOf(anthropicConfig.maxTokens()));
+        if (anthropicConfig.cacheSystemMessages()) {props.put("cacheSystemMessages", "true");}
+        if (anthropicConfig.cacheTools()) {props.put("cacheTools", "true");}
+        var result = manifest.getIfAvailable();
+        if (result != null) {
+            if (result.defaultBackendKey() != null) {vendor = result.defaultBackendKey();}
+            props.putAll(result.providers().getOrDefault(vendor, java.util.Map.of()));
+        }
+        return new SimpleChatModelBackend(vendor,
+                                          io.casehub.platform.agent.vendor.VendorChatModelFactory.create(vendor, props));
     }
 }
