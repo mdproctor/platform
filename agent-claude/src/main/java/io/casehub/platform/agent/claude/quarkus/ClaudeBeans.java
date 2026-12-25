@@ -60,5 +60,19 @@ public class ClaudeBeans {
         return new SimpleChatModelBackend("claude", chatModel);
     }
 
+    @Produces
+    @ApplicationScoped
+    public dev.langchain4j.model.chat.StreamingChatModel anthropicStreamingChatModel(
+            AnthropicChatModelConfig config,
+            Instance<AgentManifestResult> manifest) {
+        Map<String, String>          mp    = manifestProps(manifest, "anthropic");
+        AnthropicChatModelProperties props = resolveAnthropicProperties(mp, config);
+        var builder = dev.langchain4j.model.anthropic.AnthropicStreamingChatModel.builder()
+                                                                                 .modelName(props.defaultModel())
+                                                                                 .maxTokens(props.maxTokens());
+        props.apiKey().ifPresent(builder::apiKey);
+        return builder.build();
+    }
+
 
 }
