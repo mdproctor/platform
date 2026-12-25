@@ -43,7 +43,7 @@ class AgentServiceProcessorTest {
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.GreeterProxy");
         assertThat(proxy).contains("class GreeterProxy implements Greeter");
-        assertThat(proxy).contains("invokeBlocking");
+        assertThat(proxy).contains("chatModel.chat(");
         assertThat(proxy).contains("replace(\"${name}\"");
     }
 
@@ -68,7 +68,7 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.SimpleAgentProxy");
-        assertThat(proxy).contains("AgentProvider agentProvider");
+        assertThat(proxy).contains("ChatModel chatModel");
         assertThat(proxy).contains("AgentResolver agentResolver");
         assertThat(proxy).contains("implements SimpleAgent");
     }
@@ -125,8 +125,8 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.StreamAgentProxy");
-        assertThat(proxy).contains("agentProvider.invoke(config)");
-        assertThat(proxy).doesNotContain("invokeBlocking");
+        assertThat(proxy).contains("chatModel.chat(");
+        assertThat(proxy).contains("Multi.createFrom().item(");
     }
 
     @Test
@@ -151,7 +151,7 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.SessionAgentProxy");
-        assertThat(proxy).contains("agentProvider.openSession(init)");
+        assertThat(proxy).contains("ChatMemorySession(chatModel, systemPrompt)");
         assertThat(proxy).doesNotContain("invokeBlocking");
     }
 
@@ -183,9 +183,8 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.TaskAgentProxy");
-        assertThat(proxy).contains("ResponseFormat.json(\"Task\"");
-        assertThat(proxy).contains("config = config.withResponseFormat");
-        assertThat(proxy).contains("objectMapper.readValue(result.text(), test.Task.class)");
+        assertThat(proxy).contains("Respond ONLY with valid JSON matching this schema");
+        assertThat(proxy).contains("objectMapper.readValue(text, test.Task.class)");
         assertThat(proxy).contains("AgentResponseParseException");
         assertThat(proxy).contains("private final String taskSchema");
         assertThat(proxy).contains("schemaGenerator.generate(test.Task.class)");
@@ -219,8 +218,7 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.TaskListAgentProxy");
-        assertThat(proxy).contains("ResponseFormat.json(\"TaskList\"");
-        assertThat(proxy).contains("config = config.withResponseFormat");
+        assertThat(proxy).contains("Respond ONLY with valid JSON matching this schema");
         assertThat(proxy).contains("TypeReference<java.util.List<test.Task>>");
         assertThat(proxy).contains("AgentResponseParseException");
     }
@@ -331,11 +329,11 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.FullAgentProxy");
-        assertThat(proxy).contains("return result.text();");
-        assertThat(proxy).contains("objectMapper.readValue(result.text(), test.Task.class)");
+        assertThat(proxy).contains("response.aiMessage()");
+        assertThat(proxy).contains("objectMapper.readValue(text, test.Task.class)");
         assertThat(proxy).contains("TypeReference<java.util.List<test.Task>>");
-        assertThat(proxy).contains("agentProvider.invoke(config)");
-        assertThat(proxy).contains("agentProvider.openSession(init)");
+        assertThat(proxy).contains("chatModel.chat(");
+        assertThat(proxy).contains("ChatMemorySession(chatModel, systemPrompt)");
         assertThat(proxy).contains("private final String taskSchema");
     }
 
@@ -396,9 +394,9 @@ class AgentServiceProcessorTest {
 
         assertThat(compilation).succeeded();
         String proxy = readGenerated(compilation, "test.MixedAgentProxy");
-        assertThat(proxy).contains("invokeBlocking");
-        assertThat(proxy).contains("agentProvider.invoke(config)");
-        assertThat(proxy).contains("agentProvider.openSession(init)");
+        assertThat(proxy).contains("chatModel.chat(");
+        assertThat(proxy).contains("Multi.createFrom().item(");
+        assertThat(proxy).contains("ChatMemorySession(chatModel, systemPrompt)");
     }
 
     @Test

@@ -5,7 +5,6 @@ import io.casehub.platform.agent.AgentEvent;
 import io.casehub.platform.agent.AgentHttpApi;
 import io.casehub.platform.agent.AgentHttpStatus;
 import io.casehub.platform.agent.AgentInvocationResult;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentResolver;
 import io.casehub.platform.agent.AgentSessionConfig;
 import io.casehub.platform.agent.AgentSessionInit;
@@ -33,37 +32,47 @@ public class AgentHttpService implements AgentHttpApi {
     private static final Logger LOG = Logger.getLogger(AgentHttpService.class);
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(120);
 
-    private final AgentProvider agentProvider;
+    private final dev.langchain4j.model.chat.ChatModel chatModel;
     private final AgentResolver agentResolver;
     private final HttpSessionManager sessionManager;
     private final BackendInstanceRegistry backendRegistry;
     private final ModelRegistry modelRegistry;
 
-    public AgentHttpService(AgentProvider agentProvider,
+    public AgentHttpService(dev.langchain4j.model.chat.ChatModel chatModel,
                             AgentResolver agentResolver,
                             HttpSessionManager sessionManager,
                             BackendInstanceRegistry backendRegistry,
                             ModelRegistry modelRegistry) {
-        this.agentProvider = Objects.requireNonNull(agentProvider);
-        this.agentResolver = agentResolver;
-        this.sessionManager = sessionManager;
+        this.chatModel       = Objects.requireNonNull(chatModel);
+        this.agentResolver   = agentResolver;
+        this.sessionManager  = sessionManager;
         this.backendRegistry = backendRegistry;
-        this.modelRegistry = modelRegistry;
+        this.modelRegistry   = modelRegistry;
     }
 
     @Override
     public AgentInvocationResult invoke(AgentSessionConfig config, String agentId) {
         var resolved = resolveConfig(config, agentId);
-        Duration timeout = resolved.timeout() != null ? resolved.timeout() : DEFAULT_TIMEOUT;
-        LOG.debugf("Invoking agent: agentId=%s, model=%s, timeout=%s", agentId, resolved.model(), timeout);
-        return agentProvider.invokeBlocking(resolved, timeout);
+        LOG.debugf("Invoking agent: agentId=%s, model=%s", agentId, resolved.model());
+        var    request     = toChatRequest(resolved);
+        var    response    = chatModel.chat(request);
+        String text        = response.aiMessage() != null ? response.aiMessage().text() : "";
+        int    inputTokens = 0, outputTokens = 0;
+        if (response.tokenUsage() != null) {
+            inputTokens  = response.tokenUsage().inputTokenCount() != null ? response.tokenUsage().inputTokenCount() : 0;
+            outputTokens = response.tokenUsage().outputTokenCount() != null ? response.tokenUsage().outputTokenCount() : 0;
+        }
+        return new AgentInvocationResult(text, inputTokens, outputTokens, 0, 0, 0, null, 0L, null, null);
     }
 
     @Override
     public Multi<AgentEvent> invokeStream(AgentSessionConfig config, String agentId) {
         var resolved = resolveConfig(config, agentId);
         LOG.debugf("Streaming invoke: agentId=%s, model=%s", agentId, resolved.model());
-        return agentProvider.invoke(resolved);
+        var    request  = toChatRequest(resolved);
+        var    response = chatModel.chat(request);
+        String text     = response.aiMessage() != null ? response.aiMessage().text() : "";
+        return Multi.createFrom().item(new AgentEvent.TextDelta(text));
     }
 
     @Override
@@ -149,6 +158,21 @@ public class AgentHttpService implements AgentHttpApi {
         if (sessionManager == null) {
             throw new UnsupportedOperationException("Multi-turn sessions not available — SessionRegistry not on classpath");
         }
+    }
+
+
+    private dev.langchain4j.model.chat.request.ChatRequest toChatRequest(AgentSessionConfig config) {
+        var messages = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+        if (config.systemPrompt() != null && !config.systemPrompt().isEmpty()) {
+            messages.add(dev.langchain4j.data.message.SystemMessage.from(config.systemPrompt()));
+        }
+        messages.add(dev.langchain4j.data.message.UserMessage.from(config.userPrompt()));
+        var builder = dev.langchain4j.model.chat.request.ChatRequest.builder().messages(messages);
+        if (config.model() != null) {
+            builder.parameters(dev.langchain4j.model.chat.request.ChatRequestParameters.builder()
+                                                                                       .modelName(config.model()).build());
+        }
+        return builder.build();
     }
 
     private AgentSessionConfig resolveConfig(AgentSessionConfig config, String agentId) {

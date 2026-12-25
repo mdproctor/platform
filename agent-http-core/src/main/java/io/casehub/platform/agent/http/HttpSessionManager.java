@@ -1,6 +1,5 @@
 package io.casehub.platform.agent.http;
 
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentSession;
 import io.casehub.platform.agent.AgentSessionInit;
 import io.casehub.platform.agent.SessionHandle;
@@ -17,12 +16,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public class HttpSessionManager {
 
     private final SessionRegistry sessionRegistry;
-    private final AgentProvider agentProvider;
     private final ConcurrentHashMap<String, SessionMetadata> metadata = new ConcurrentHashMap<>();
 
-    public HttpSessionManager(SessionRegistry sessionRegistry, AgentProvider agentProvider) {
+    public HttpSessionManager(SessionRegistry sessionRegistry) {
         this.sessionRegistry = Objects.requireNonNull(sessionRegistry);
-        this.agentProvider = Objects.requireNonNull(agentProvider);
     }
 
     public SessionHandle open(AgentSessionInit init) {

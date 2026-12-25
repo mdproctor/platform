@@ -8,12 +8,12 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
-import javax.lang.model.type.ArrayType;
-import javax.lang.model.type.TypeKind;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.Set;
@@ -61,13 +61,17 @@ public class AgentServiceProcessor extends AbstractProcessor {
                 out.println();
             }
 
-            out.println("import io.casehub.platform.agent.AgentProvider;");
+            out.println("import dev.langchain4j.model.chat.ChatModel;");
+            out.println("import dev.langchain4j.model.chat.request.ChatRequest;");
+            out.println("import dev.langchain4j.model.chat.request.ChatRequestParameters;");
+            out.println("import dev.langchain4j.model.chat.response.ChatResponse;");
+            out.println("import dev.langchain4j.data.message.SystemMessage;");
+            out.println("import dev.langchain4j.data.message.UserMessage;");
+            out.println("import dev.langchain4j.data.message.ChatMessage;");
             out.println("import io.casehub.platform.agent.AgentResolver;");
-            out.println("import io.casehub.platform.agent.AgentSessionConfig;");
-            out.println("import io.casehub.platform.agent.AgentSessionInit;");
-            out.println("import io.casehub.platform.agent.AgentInvocationResult;");
+            out.println("import java.util.ArrayList;");
             out.println("import io.casehub.platform.agent.ResolvedAgent;");
-            out.println("import io.casehub.platform.agent.ResponseFormat;");
+            // ResponseFormat no longer needed — schema instruction goes in system prompt
             out.println("import io.casehub.platform.agent.AgentEvent;");
             out.println("import io.casehub.platform.agent.AgentSession;");
             out.println("import io.smallrye.mutiny.Multi;");
@@ -80,13 +84,13 @@ public class AgentServiceProcessor extends AbstractProcessor {
 
             out.println("public class " + proxyName + " implements " + simpleName + " {");
             out.println();
-            out.println("    private final AgentProvider agentProvider;");
+            out.println("    private final ChatModel chatModel;");
             out.println("    private final AgentResolver agentResolver;");
             out.println("    private final PlatformSchemaGenerator schemaGenerator;");
             out.println("    private final ObjectMapper objectMapper;");
             out.println();
-            out.println("    public " + proxyName + "(AgentProvider agentProvider, AgentResolver agentResolver, PlatformSchemaGenerator schemaGenerator, ObjectMapper objectMapper) {");
-            out.println("        this.agentProvider = agentProvider;");
+            out.println("    public " + proxyName + "(ChatModel chatModel, AgentResolver agentResolver, PlatformSchemaGenerator schemaGenerator, ObjectMapper objectMapper) {");
+            out.println("        this.chatModel = chatModel;");
             out.println("        this.agentResolver = agentResolver;");
             out.println("        this.schemaGenerator = schemaGenerator;");
             out.println("        this.objectMapper = objectMapper;");
@@ -147,12 +151,12 @@ public class AgentServiceProcessor extends AbstractProcessor {
     }
 
     private void generateMethod(PrintWriter out, ExecutableElement method,
-                                 io.casehub.platform.agent.Query queryAnn,
-                                 String model, String descriptor, int timeout) {
-        TypeMirror returnType = method.getReturnType();
-        String returnTypeName = returnType.toString();
-        String methodName = method.getSimpleName().toString();
-        String queryTemplate = queryAnn.value();
+                                io.casehub.platform.agent.Query queryAnn,
+                                String model, String descriptor, int timeout) {
+        TypeMirror returnType     = method.getReturnType();
+        String     returnTypeName = returnType.toString();
+        String     methodName     = method.getSimpleName().toString();
+        String     queryTemplate  = queryAnn.value();
 
         out.println();
         out.println("    @Override");
@@ -160,7 +164,7 @@ public class AgentServiceProcessor extends AbstractProcessor {
 
         var params = method.getParameters();
         for (int i = 0; i < params.size(); i++) {
-            if (i > 0) out.print(", ");
+            if (i > 0) {out.print(", ");}
             VariableElement param = params.get(i);
             out.print(param.asType() + " " + param.getSimpleName());
         }
@@ -180,49 +184,74 @@ public class AgentServiceProcessor extends AbstractProcessor {
             out.println("        if (resolved.isPresent()) { systemPrompt = resolved.get().systemPrompt(); }");
         }
 
-        out.println("        var config = AgentSessionConfig.of(systemPrompt, userPrompt);");
-        if (!model.isEmpty()) {
-            out.println("        config = config.withModel(\"" + escapeJava(model) + "\");");
-        }
-
         if (isMultiAgentEvent(returnType)) {
-            out.println("        return agentProvider.invoke(config);");
+            out.println("        var messages = new java.util.ArrayList<ChatMessage>();");
+            out.println("        if (!systemPrompt.isEmpty()) messages.add(SystemMessage.from(systemPrompt));");
+            out.println("        messages.add(UserMessage.from(userPrompt));");
+            out.println("        var requestBuilder = ChatRequest.builder().messages(messages);");
+            if (!model.isEmpty()) {
+                out.println("        requestBuilder.parameters(ChatRequestParameters.builder().modelName(\"" + escapeJava(model) + "\").build());");
+            }
+            out.println("        ChatResponse response = chatModel.chat(requestBuilder.build());");
+            out.println("        String text = response.aiMessage() != null ? response.aiMessage().text() : \"\";");
+            out.println("        return Multi.createFrom().item(new AgentEvent.TextDelta(text));");
         } else {
-            String timeoutExpr = timeout > 0
-                ? "Duration.ofSeconds(" + timeout + ")"
-                : "Duration.ofSeconds(60)";
-
             if (isString(returnType)) {
-                out.println("        AgentInvocationResult result = agentProvider.invokeBlocking(config, " + timeoutExpr + ");");
-                out.println("        return result.text();");
+                out.println("        var messages = new java.util.ArrayList<ChatMessage>();");
+                out.println("        if (!systemPrompt.isEmpty()) messages.add(SystemMessage.from(systemPrompt));");
+                out.println("        messages.add(UserMessage.from(userPrompt));");
+                out.println("        var requestBuilder = ChatRequest.builder().messages(messages);");
+                if (!model.isEmpty()) {
+                    out.println("        requestBuilder.parameters(ChatRequestParameters.builder().modelName(\"" + escapeJava(model) + "\").build());");
+                }
+                out.println("        ChatResponse response = chatModel.chat(requestBuilder.build());");
+                out.println("        return response.aiMessage() != null ? response.aiMessage().text() : \"\";");
             } else if (isCollection(returnType)) {
-                TypeMirror elementType = collectionElementType(returnType);
-                String elementTypeName = elementType.toString();
-                String elementSimple = simpleTypeName(elementTypeName);
-                String kind = collectionKind(returnType);
-                String elementFieldName = schemaFieldName(elementTypeName);
+                TypeMirror elementType      = collectionElementType(returnType);
+                String     elementTypeName  = elementType.toString();
+                String     elementSimple    = simpleTypeName(elementTypeName);
+                String     kind             = collectionKind(returnType);
+                String     elementFieldName = schemaFieldName(elementTypeName);
                 out.println("        String listSchema = \"{\\\"type\\\":\\\"array\\\",\\\"items\\\":\" + " + elementFieldName + " + \"}\";");
-                out.println("        config = config.withResponseFormat(ResponseFormat.json(\"" + elementSimple + kind + "\", listSchema));");
-                out.println("        AgentInvocationResult result = agentProvider.invokeBlocking(config, " + timeoutExpr + ");");
+                out.println("        if (!systemPrompt.isEmpty()) systemPrompt = systemPrompt + \"\\n\\nRespond ONLY with valid JSON matching this schema: \" + listSchema;");
+                out.println("        else systemPrompt = \"Respond ONLY with valid JSON matching this schema: \" + listSchema;");
+                out.println("        var messages = new java.util.ArrayList<ChatMessage>();");
+                out.println("        messages.add(SystemMessage.from(systemPrompt));");
+                out.println("        messages.add(UserMessage.from(userPrompt));");
+                out.println("        var requestBuilder = ChatRequest.builder().messages(messages);");
+                if (!model.isEmpty()) {
+                    out.println("        requestBuilder.parameters(ChatRequestParameters.builder().modelName(\"" + escapeJava(model) + "\").build());");
+                }
+                out.println("        ChatResponse response = chatModel.chat(requestBuilder.build());");
+                out.println("        String text = response.aiMessage() != null ? response.aiMessage().text() : \"\";");
                 out.println("        try {");
                 if (kind.equals("Set")) {
-                    out.println("            return new java.util.LinkedHashSet<>(objectMapper.readValue(result.text(), new TypeReference<java.util.List<" + elementTypeName + ">>(){}));");
+                    out.println("            return new java.util.LinkedHashSet<>(objectMapper.readValue(text, new TypeReference<java.util.List<" + elementTypeName + ">>(){}));");
                 } else {
-                    out.println("            return objectMapper.readValue(result.text(), new TypeReference<java.util.List<" + elementTypeName + ">>(){});");
+                    out.println("            return objectMapper.readValue(text, new TypeReference<java.util.List<" + elementTypeName + ">>(){});");
                 }
                 out.println("        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {");
-                out.println("            throw new AgentResponseParseException(\"Failed to parse response as " + kind + "<" + elementSimple + ">\", e, result.text());");
+                out.println("            throw new AgentResponseParseException(\"Failed to parse response as " + kind + "<" + elementSimple + ">\", e, text);");
                 out.println("        }");
             } else {
                 String qualifiedType = returnType.toString();
-                String simpleName = simpleTypeName(qualifiedType);
-                String fieldName = schemaFieldName(qualifiedType);
-                out.println("        config = config.withResponseFormat(ResponseFormat.json(\"" + simpleName + "\", " + fieldName + "));");
-                out.println("        AgentInvocationResult result = agentProvider.invokeBlocking(config, " + timeoutExpr + ");");
+                String simpleName    = simpleTypeName(qualifiedType);
+                String fieldName     = schemaFieldName(qualifiedType);
+                out.println("        if (!systemPrompt.isEmpty()) systemPrompt = systemPrompt + \"\\n\\nRespond ONLY with valid JSON matching this schema: \" + " + fieldName + ";");
+                out.println("        else systemPrompt = \"Respond ONLY with valid JSON matching this schema: \" + " + fieldName + ";");
+                out.println("        var messages = new java.util.ArrayList<ChatMessage>();");
+                out.println("        messages.add(SystemMessage.from(systemPrompt));");
+                out.println("        messages.add(UserMessage.from(userPrompt));");
+                out.println("        var requestBuilder = ChatRequest.builder().messages(messages);");
+                if (!model.isEmpty()) {
+                    out.println("        requestBuilder.parameters(ChatRequestParameters.builder().modelName(\"" + escapeJava(model) + "\").build());");
+                }
+                out.println("        ChatResponse response = chatModel.chat(requestBuilder.build());");
+                out.println("        String text = response.aiMessage() != null ? response.aiMessage().text() : \"\";");
                 out.println("        try {");
-                out.println("            return objectMapper.readValue(result.text(), " + qualifiedType + ".class);");
+                out.println("            return objectMapper.readValue(text, " + qualifiedType + ".class);");
                 out.println("        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {");
-                out.println("            throw new AgentResponseParseException(\"Failed to parse response as " + simpleName + "\", e, result.text());");
+                out.println("            throw new AgentResponseParseException(\"Failed to parse response as " + simpleName + "\", e, text);");
                 out.println("        }");
             }
         }
@@ -250,11 +279,7 @@ public class AgentServiceProcessor extends AbstractProcessor {
             out.println("        var resolved = agentResolver.resolve(\"" + escapeJava(descriptor) + "\");");
             out.println("        if (resolved.isPresent()) { systemPrompt = resolved.get().systemPrompt(); }");
         }
-        out.println("        var init = AgentSessionInit.of(systemPrompt);");
-        if (!model.isEmpty()) {
-            out.println("        init = init.withModel(\"" + escapeJava(model) + "\");");
-        }
-        out.println("        return agentProvider.openSession(init);");
+        out.println("        return new io.casehub.platform.agent.session.ChatMemorySession(chatModel, systemPrompt);");
         out.println("    }");
     }
 

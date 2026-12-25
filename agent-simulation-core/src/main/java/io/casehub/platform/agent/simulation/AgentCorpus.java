@@ -1,13 +1,10 @@
 package io.casehub.platform.agent.simulation;
 
 import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
 import io.casehub.platform.simulation.CorpusSeed;
 
 import java.util.List;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 public final class AgentCorpus {
 
@@ -26,15 +23,14 @@ public final class AgentCorpus {
         return List.of(new AgentEvent.TextDelta(text));
     }
 
-    public static Function<String, String> llmFunction(AgentProvider agentProvider) {
+    public static Function<String, String> llmFunction(dev.langchain4j.model.chat.ChatModel chatModel) {
         return prompt -> {
-            var events = agentProvider.invoke(
-                            AgentSessionConfig.of("You are a test data generator.", prompt))
-                    .collect().asList().await().indefinitely();
-            return events.stream()
-                    .filter(e -> e instanceof AgentEvent.TextDelta)
-                    .map(e -> ((AgentEvent.TextDelta) e).text())
-                    .collect(Collectors.joining());
+            var messages = java.util.List.<dev.langchain4j.data.message.ChatMessage>of(
+                    dev.langchain4j.data.message.SystemMessage.from("You are a test data generator."),
+                    dev.langchain4j.data.message.UserMessage.from(prompt));
+            var request  = dev.langchain4j.model.chat.request.ChatRequest.builder().messages(messages).build();
+            var response = chatModel.chat(request);
+            return response.aiMessage() != null ? response.aiMessage().text() : "";
         };
     }
 }

@@ -2,7 +2,6 @@ package io.casehub.platform.agent.service.spring;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.platform.agent.AgentDescriptor;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentResolver;
 import io.casehub.platform.agent.ResolvedAgent;
 import io.casehub.platform.agent.service.AgentServiceBeans;
@@ -24,20 +23,15 @@ import java.util.Optional;
         "io.casehub.platform.agent.gate.spring.AgentGateSpringAutoConfiguration"})
 public class AgentServiceAutoConfiguration {
 
-    /**
-     * Proxies need an {@link AgentProvider}; without one (no agent backend configured) the bean is skipped,
-     * mirroring {@code AgentHttpAutoConfiguration}. {@link AgentResolver} is optional: when absent, agent ids
-     * resolve to nothing.
-     */
     @Bean
-    @ConditionalOnBean(AgentProvider.class)
+    @ConditionalOnBean(dev.langchain4j.model.chat.ChatModel.class)
     @ConditionalOnMissingBean
-    AgentServiceBeans agentServiceBeans(AgentProvider agentProvider,
+    AgentServiceBeans agentServiceBeans(dev.langchain4j.model.chat.ChatModel chatModel,
                                         ObjectProvider<AgentResolver> agentResolver,
                                         ObjectProvider<ObjectMapper> objectMapper) {
-        return new AgentServiceBeans(agentProvider,
-                agentResolver.getIfAvailable(EmptyAgentResolver::new),
-                objectMapper.getIfAvailable());
+        return new AgentServiceBeans(chatModel,
+                                     agentResolver.getIfAvailable(EmptyAgentResolver::new),
+                                     objectMapper.getIfAvailable());
     }
 
     @Bean

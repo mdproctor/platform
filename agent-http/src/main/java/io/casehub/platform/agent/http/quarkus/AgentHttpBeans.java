@@ -1,6 +1,5 @@
 package io.casehub.platform.agent.http.quarkus;
 
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentResolver;
 import io.casehub.platform.agent.BackendInstanceRegistry;
 import io.casehub.platform.agent.SessionRegistry;
@@ -16,16 +15,16 @@ public class AgentHttpBeans {
     @Produces
     @ApplicationScoped
     public AgentHttpService agentHttpService(
-            AgentProvider agentProvider,
+            dev.langchain4j.model.chat.ChatModel chatModel,
             Instance<AgentResolver> agentResolver,
             Instance<SessionRegistry> sessionRegistry,
             Instance<BackendInstanceRegistry> backendRegistry,
             Instance<ModelRegistry> modelRegistry) {
         HttpSessionManager sessionManager = sessionRegistry.isResolvable()
-                ? new HttpSessionManager(sessionRegistry.get(), agentProvider)
-                : null;
+                                            ? new HttpSessionManager(sessionRegistry.get())
+                                            : null;
         return new AgentHttpService(
-                agentProvider,
+                chatModel,
                 agentResolver.isResolvable() ? agentResolver.get() : null,
                 sessionManager,
                 backendRegistry.isResolvable() ? backendRegistry.get() : null,

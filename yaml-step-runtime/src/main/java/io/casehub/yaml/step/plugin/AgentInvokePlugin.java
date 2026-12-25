@@ -1,12 +1,10 @@
 package io.casehub.yaml.step.plugin;
 
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.yaml.plugin.api.Action;
 import io.casehub.yaml.plugin.api.Definition;
 import io.casehub.yaml.plugin.api.Result;
 import io.casehub.yaml.plugin.api.ServiceRegistry;
 
-import java.time.Duration;
 import java.util.Map;
 
 public final class AgentInvokePlugin implements Action {
@@ -20,11 +18,11 @@ public final class AgentInvokePlugin implements Action {
 
     @Override
     public Result execute(Map<String, Object> params, ServiceRegistry services) {
-        AgentProvider provider;
+        dev.langchain4j.model.chat.ChatModel chatModel;
         try {
-            provider = services.lookup(AgentProvider.class);
+            chatModel = services.lookup(dev.langchain4j.model.chat.ChatModel.class);
         } catch (IllegalArgumentException e) {
-            return Result.failed("No AgentProvider registered — agent-invoke requires an agent provider");
+            return Result.failed("No ChatModel registered — agent-invoke requires a chat model");
         }
 
         String prompt = (String) params.get("prompt");
@@ -34,14 +32,20 @@ public final class AgentInvokePlugin implements Action {
 
         try {
             long start = System.nanoTime();
-            var invResult = provider.invokeBlocking(null, prompt, Duration.ofSeconds(30));
+            var request = dev.langchain4j.model.chat.request.ChatRequest.builder()
+                                                                        .messages(dev.langchain4j.data.message.UserMessage.from(prompt)).build();
+            var  response   = chatModel.chat(request);
             long durationMs = (System.nanoTime() - start) / 1_000_000;
 
+            String text = response.aiMessage() != null ? response.aiMessage().text() : "";
+            int tokens = response.tokenUsage() != null && response.tokenUsage().outputTokenCount() != null
+                         ? response.tokenUsage().outputTokenCount() : 0;
+
             return Result.of(Map.of(
-                    "text", invResult.text(),
-                    "tokens", invResult.outputTokens(),
+                    "text", text,
+                    "tokens", tokens,
                     "duration", durationMs
-            ));
+                                   ));
         } catch (Exception e) {
             return Result.failed("Agent invocation failed: " + e.getMessage());
         }

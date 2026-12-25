@@ -3,9 +3,6 @@ package io.casehub.yaml.step.handler;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.eidos.api.AgentDescriptor;
 import io.casehub.eidos.api.spi.AgentDescriptorRegistrar;
-import io.casehub.platform.agent.AgentEvent;
-import io.casehub.platform.agent.AgentProvider;
-import io.casehub.platform.agent.AgentSessionConfig;
 import io.casehub.yaml.core.step.Declaration;
 import io.casehub.yaml.core.step.InvokeBinding;
 import io.casehub.yaml.plugin.api.Action;
@@ -20,22 +17,22 @@ import java.util.Map;
 public class AgentInvokeHandler implements InvokeHandler {
 
     private final ObjectMapper                   objectMapper;
-    private final AgentProvider                  agentProvider;
+    private final dev.langchain4j.model.chat.ChatModel chatModel;
     private final List<AgentDescriptorRegistrar> registrars;
     private final Duration                       defaultTimeout;
 
     public AgentInvokeHandler(ObjectMapper objectMapper,
-                              AgentProvider agentProvider,
+                              dev.langchain4j.model.chat.ChatModel chatModel,
                               List<AgentDescriptorRegistrar> registrars) {
-        this(objectMapper, agentProvider, registrars, Duration.ofSeconds(60));
+        this(objectMapper, chatModel, registrars, Duration.ofSeconds(60));
     }
 
     public AgentInvokeHandler(ObjectMapper objectMapper,
-                              AgentProvider agentProvider,
+                              dev.langchain4j.model.chat.ChatModel chatModel,
                               List<AgentDescriptorRegistrar> registrars,
                               Duration defaultTimeout) {
         this.objectMapper   = objectMapper;
-        this.agentProvider  = agentProvider;
+        this.chatModel      = chatModel;
         this.registrars     = registrars != null ? registrars : List.of();
         this.defaultTimeout = defaultTimeout != null ? defaultTimeout : Duration.ofSeconds(60);
     }
@@ -54,57 +51,49 @@ public class AgentInvokeHandler implements InvokeHandler {
     @SuppressWarnings("unchecked")
     private Result executeAgent(InvokeBinding.Agent agent, Declaration declaration,
                                 Map<String, Object> params) {
-        if (agentProvider == null) {
-            return Result.failed("AgentProvider not available");
+        if (chatModel == null) {
+            return Result.failed("ChatModel not available");
         }
 
         try {
             AgentDescriptor descriptor = agent.descriptor() != null
-                    ? resolveDescriptor(agent.descriptor()) : null;
+                                         ? resolveDescriptor(agent.descriptor()) : null;
 
             String systemPrompt = agent.system() != null
-                    ? agent.system() : buildSystemPrompt(descriptor);
+                                  ? agent.system() : buildSystemPrompt(descriptor);
             String userPrompt = agent.user() != null
-                    ? agent.user() : "Execute with the following inputs: "
-                                     + objectMapper.writeValueAsString(params);
+                                ? agent.user() : "Execute with the following inputs: "
+                                                 + objectMapper.writeValueAsString(params);
 
             String model = agent.model();
             if (model == null && descriptor != null && descriptor.modelFamily() != null) {
                 model = descriptor.modelFamily();
             }
 
-            Duration timeout = io.casehub.yaml.core.orchestration.DurationParser.parseOrNull(agent.timeout());
-
-            io.casehub.platform.api.model.ModelQuery modelQuery = null;
-            if (agent.modelQuery() != null) {
-                modelQuery = buildModelQuery(agent.modelQuery());
+            var messages = new java.util.ArrayList<dev.langchain4j.data.message.ChatMessage>();
+            if (systemPrompt != null && !systemPrompt.isEmpty()) {
+                messages.add(dev.langchain4j.data.message.SystemMessage.from(systemPrompt));
+            }
+            messages.add(dev.langchain4j.data.message.UserMessage.from(userPrompt));
+            var requestBuilder = dev.langchain4j.model.chat.request.ChatRequest.builder().messages(messages);
+            if (model != null) {
+                requestBuilder.parameters(dev.langchain4j.model.chat.request.ChatRequestParameters.builder()
+                                                                                                  .modelName(model).build());
             }
 
-            AgentSessionConfig config = new AgentSessionConfig(
-                    systemPrompt, userPrompt, List.of(), timeout, null, model, modelQuery);
+            var response = chatModel.chat(requestBuilder.build());
 
-            List<AgentEvent> events = agentProvider.invoke(config)
-                                                   .collect().asList()
-                                                   .await().atMost(timeout != null ? timeout : defaultTimeout);
-
-            StringBuilder       text     = new StringBuilder();
-            Map<String, Object> metadata = new LinkedHashMap<>();
+            String              responseText = response.aiMessage() != null ? response.aiMessage().text() : "";
+            Map<String, Object> metadata     = new LinkedHashMap<>();
             metadata.put("descriptor", agent.descriptor());
-
-            for (AgentEvent event : events) {
-                if (event instanceof AgentEvent.TextDelta td) {
-                    text.append(td.text());
-                } else if (event instanceof AgentEvent.InvocationComplete ic) {
-                    metadata.put("inputTokens", ic.inputTokens());
-                    metadata.put("outputTokens", ic.outputTokens());
-                    metadata.put("durationMs", ic.durationMs());
-                    if (ic.totalCostUsd() != null) {
-                        metadata.put("costUsd", ic.totalCostUsd());
-                    }
+            if (response.tokenUsage() != null) {
+                if (response.tokenUsage().inputTokenCount() != null) {
+                    metadata.put("inputTokens", response.tokenUsage().inputTokenCount());
+                }
+                if (response.tokenUsage().outputTokenCount() != null) {
+                    metadata.put("outputTokens", response.tokenUsage().outputTokenCount());
                 }
             }
-
-            String responseText = text.toString();
 
             if (agent.structuredOutput()) {
                 Map<String, Object> parsed = objectMapper.readValue(responseText, LinkedHashMap.class);
@@ -115,13 +104,13 @@ public class AgentInvokeHandler implements InvokeHandler {
 
         } catch (io.casehub.platform.agent.AgentTimeoutException e) {
             return Result.failed("Agent timed out: " + e.getMessage(), "timeout",
-                    Map.of("timeout", e.timeout().toString()));
+                                 Map.of("timeout", e.timeout().toString()));
         } catch (io.casehub.platform.agent.AgentRateLimitException e) {
             return Result.failed("Agent rate limited: " + e.getMessage(), "rate-limit",
-                    Map.of("permitsPerSecond", e.permitsPerSecond(), "retryAfterMs", e.retryAfterMillis()));
+                                 Map.of("permitsPerSecond", e.permitsPerSecond(), "retryAfterMs", e.retryAfterMillis()));
         } catch (io.casehub.platform.agent.AgentSessionLimitException e) {
             return Result.failed("Agent session limit: " + e.getMessage(), "session-limit",
-                    Map.of("limit", e.limit()));
+                                 Map.of("limit", e.limit()));
         } catch (io.casehub.platform.agent.AgentProcessException e) {
             return Result.failed("Agent process error: " + e.getMessage(), "infrastructure");
         } catch (Exception e) {

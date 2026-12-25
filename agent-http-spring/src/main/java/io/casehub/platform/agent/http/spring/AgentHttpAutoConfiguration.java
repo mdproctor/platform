@@ -1,7 +1,6 @@
 package io.casehub.platform.agent.http.spring;
 
 import io.casehub.platform.agent.AgentDescriptor;
-import io.casehub.platform.agent.AgentProvider;
 import io.casehub.platform.agent.AgentResolver;
 import io.casehub.platform.agent.BackendInstanceRegistry;
 import io.casehub.platform.agent.ResolvedAgent;
@@ -38,20 +37,20 @@ public class AgentHttpAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(AgentProvider.class)
+    @ConditionalOnBean(dev.langchain4j.model.chat.ChatModel.class)
     @ConditionalOnMissingBean
     AgentHttpService agentHttpService(
-            AgentProvider agentProvider,
+            dev.langchain4j.model.chat.ChatModel chatModel,
             AgentResolver agentResolver,
             ObjectProvider<SessionRegistry> sessionRegistry,
             ObjectProvider<BackendInstanceRegistry> backendRegistry,
             ObjectProvider<ModelRegistry> modelRegistry) {
         SessionRegistry registry = sessionRegistry.getIfAvailable();
         HttpSessionManager sessionManager = registry != null
-                ? new HttpSessionManager(registry, agentProvider)
-                : null;
+                                            ? new HttpSessionManager(registry)
+                                            : null;
         return new AgentHttpService(
-                agentProvider,
+                chatModel,
                 agentResolver,
                 sessionManager,
                 backendRegistry.getIfAvailable(),
