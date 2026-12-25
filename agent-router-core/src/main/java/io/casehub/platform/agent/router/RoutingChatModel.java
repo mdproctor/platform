@@ -98,15 +98,21 @@ public class RoutingChatModel implements ChatModel {
             }
         }
 
-        throw new ModelChainExhaustedException(chain, attempted);
+        var ex = new ModelChainExhaustedException(chain, attempted);
+        if (lastError != null) ex.initCause(lastError);
+        throw ex;
     }
 
     private ChatResponse routeChat(ChatRequest request, ResolvedRoute route) {
         if (route.apiModelId() != null) {
+            var modelOverride = dev.langchain4j.model.chat.request.ChatRequestParameters.builder()
+                                                                                        .modelName(route.apiModelId()).build();
+            var mergedParams = request.parameters() != null
+                               ? request.parameters().overrideWith(modelOverride)
+                               : modelOverride;
             var rewritten = ChatRequest.builder()
                                        .messages(request.messages())
-                                       .parameters(dev.langchain4j.model.chat.request.ChatRequestParameters.builder()
-                                                                                                           .modelName(route.apiModelId()).build())
+                                       .parameters(mergedParams)
                                        .build();
             return route.backend().chat(rewritten);
         }

@@ -38,12 +38,19 @@ public class InputGuardrailChatModel implements ChatModel {
 
     static GuardrailContext extractContext(ChatRequest request) {
         String systemPrompt = null;
-        String userPrompt = null;
+        String userPrompt   = null;
         for (ChatMessage msg : request.messages()) {
-            if (msg instanceof SystemMessage sm) systemPrompt = sm.text();
-            if (msg instanceof UserMessage um) userPrompt = um.singleText();
+            if (msg instanceof SystemMessage sm) {systemPrompt = sm.text();}
+            if (msg instanceof UserMessage um) {userPrompt = um.singleText();}
         }
-        String model = request.parameters() != null ? request.parameters().modelName() : null;
-        return new GuardrailContext(systemPrompt, userPrompt, model, null);
+        String                                   model          = request.parameters() != null ? request.parameters().modelName() : null;
+        io.casehub.platform.agent.ResponseFormat responseFormat = null;
+        if (request.parameters() != null && request.parameters().responseFormat() != null) {
+            var rf = request.parameters().responseFormat();
+            if (rf.type() == dev.langchain4j.model.chat.request.ResponseFormatType.JSON) {
+                responseFormat = io.casehub.platform.agent.ResponseFormat.jsonAny();
+            }
+        }
+        return new GuardrailContext(systemPrompt, userPrompt, model, responseFormat);
     }
 }
