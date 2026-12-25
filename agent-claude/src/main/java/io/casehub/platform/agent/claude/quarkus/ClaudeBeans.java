@@ -1,17 +1,25 @@
 package io.casehub.platform.agent.claude.quarkus;
 
+import io.casehub.platform.agent.AgentConcurrencyGate;
 import io.casehub.platform.agent.CachePolicy;
 import io.casehub.platform.agent.claude.AnthropicChatModelProperties;
 import io.casehub.platform.agent.claude.AnthropicNativeChatModel;
+import io.casehub.platform.agent.claude.ClaudeAgentClient;
+import io.casehub.platform.agent.claude.ClaudeAgentProperties;
+import io.casehub.platform.agent.claude.ClaudeAgentProvider;
 import io.casehub.platform.agent.claude.config.AnthropicChatModelConfig;
+import io.casehub.platform.agent.claude.config.ClaudeAgentConfig;
 import io.casehub.platform.agent.config.AgentManifestResult;
 import io.casehub.platform.agent.router.ChatModelBackend;
 import io.casehub.platform.agent.router.SimpleChatModelBackend;
 import io.quarkus.runtime.Startup;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
@@ -19,11 +27,33 @@ import java.util.Optional;
 @ApplicationScoped
 public class ClaudeBeans {
 
+    private ClaudeAgentClient client;
+
 
     static Map<String, String> manifestProps(Instance<AgentManifestResult> manifest, String vendor) {
         return manifest.isResolvable()
                ? manifest.get().providers().getOrDefault(vendor, Map.of())
                : Map.of();
+    }
+
+
+    static ClaudeAgentProperties resolveClaudeCliProperties(Map<String, String> mp,
+                                                            ClaudeAgentConfig config,
+                                                            AgentConcurrencyGate gate) {
+        return new ClaudeAgentProperties() {
+            public Optional<String> binaryPath() {return config.binaryPath();}
+
+            public Duration defaultTimeout() {
+                String val = mp.get("default-timeout");
+                return val != null ? Duration.parse(val) : config.defaultTimeout();
+            }
+
+            public int maxConcurrentSessions() {
+                if (gate.isActive()) {return 0;}
+                String val = mp.get("max-concurrent-sessions");
+                return val != null ? Integer.parseInt(val) : config.maxConcurrentSessions();
+            }
+        };
     }
 
 
@@ -44,6 +74,22 @@ public class ClaudeBeans {
                 return val != null ? CachePolicy.valueOf(val) : config.cachePolicy();
             }
         };
+    }
+
+    @Produces
+    @ApplicationScoped
+    public ClaudeAgentClient claudeAgentClient(ClaudeAgentConfig config, AgentConcurrencyGate gate,
+                                               Instance<AgentManifestResult> manifest) {
+        Map<String, String>   mp    = manifestProps(manifest, "claude");
+        ClaudeAgentProperties props = resolveClaudeCliProperties(mp, config, gate);
+        client = new ClaudeAgentClient(props);
+        return client;
+    }
+
+    @Produces
+    @ApplicationScoped
+    public ClaudeAgentProvider claudeAgentProvider(ClaudeAgentClient client) {
+        return new ClaudeAgentProvider(client);
     }
 
     @Produces
@@ -75,4 +121,17 @@ public class ClaudeBeans {
     }
 
 
+    @PostConstruct
+    void validateBinary() {
+        if (client != null) {
+            client.validateBinary();
+        }
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (client != null) {
+            client.shutdown();
+        }
+    }
 }
