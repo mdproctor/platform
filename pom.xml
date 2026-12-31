@@ -195,6 +195,7 @@
         <module>plugin-manifest-api</module>
         <module>plugin-catalog-core</module>
         <module>plugin-catalog-jpa</module>
+        <module>plugin-catalog-mcp</module>
         <module>schema-generator</module>
         <module>yaml-plugin-processor</module>
         <module>yaml-statemachine-generator</module>
