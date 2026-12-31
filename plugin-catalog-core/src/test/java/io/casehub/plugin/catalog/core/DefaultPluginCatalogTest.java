@@ -1,9 +1,18 @@
 package io.casehub.plugin.catalog.core;
 
-import io.casehub.plugin.manifest.*;
+import io.casehub.plugin.manifest.Capability;
+import io.casehub.plugin.manifest.ContentMode;
+import io.casehub.plugin.manifest.PluginCapabilities;
+import io.casehub.plugin.manifest.PluginContent;
+import io.casehub.plugin.manifest.PluginDiscoverability;
+import io.casehub.plugin.manifest.PluginIdentity;
+import io.casehub.plugin.manifest.PluginManifest;
 import org.junit.jupiter.api.Test;
+
 import java.util.List;
-import static org.assertj.core.api.Assertions.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class DefaultPluginCatalogTest {
 
@@ -120,4 +129,53 @@ class DefaultPluginCatalogTest {
 
         assertThat(catalog.all()).hasSize(2);
     }
+
+    @Test
+    void search_delegates_to_strategy() {
+        var strategy = new SubstringPluginSearchStrategy();
+        var catalog  = new DefaultPluginCatalog(new NoOpPluginCatalogStore(), strategy);
+        var m        = TestManifests.simple("rest-call", "0", "Execute REST API calls");
+        catalog.register(m);
+        assertThat(catalog.search("REST")).containsExactly(m);
+        assertThat(catalog.search("unknown")).isEmpty();
+    }
+
+    @Test
+    void search_with_noop_returns_empty() {
+        var catalog = new DefaultPluginCatalog();
+        catalog.register(TestManifests.simple("p1", "0", "some description"));
+        assertThat(catalog.search("some")).isEmpty();
+    }
+
+    @Test
+    void remove_from_catalog() {
+        var catalog = new DefaultPluginCatalog();
+        var m       = TestManifests.simple("p1", "1", "desc");
+        catalog.register(m);
+        catalog.remove(m.identity());
+        assertThat(catalog.resolve("p1", "1")).isEmpty();
+        assertThat(catalog.all()).isEmpty();
+    }
+
+    @Test
+    void remove_absent_no_exception() {
+        var catalog = new DefaultPluginCatalog();
+        assertThatCode(() -> catalog.remove(new PluginIdentity("x", "1", null)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void remove_calls_store_remove() {
+        var storeRemoved = new java.util.ArrayList<PluginIdentity>();
+        var store = new NoOpPluginCatalogStore() {
+            @Override
+            public void remove(PluginIdentity identity) {storeRemoved.add(identity);}
+        };
+        var catalog = new DefaultPluginCatalog(store);
+        var m       = TestManifests.simple("p1", "1", "desc");
+        catalog.register(m);
+        catalog.remove(m.identity());
+        assertThat(storeRemoved).hasSize(1).first().extracting(PluginIdentity::name).isEqualTo("p1");
+    }
+
 }

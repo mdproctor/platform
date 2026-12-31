@@ -12,4 +12,9 @@ public interface PluginCatalog {
     List<PluginManifest> all();
     List<PluginManifest> dependencyOrder();
     List<Conflict> conflicts();
+
+    default List<PluginManifest> search(String query) {return List.of();}
+
+    void remove(PluginIdentity identity);
+
 }
