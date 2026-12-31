@@ -117,6 +117,16 @@ public class DefaultPluginCatalog implements PluginCatalog {
         return ConflictDetector.detect(entries.values());
     }
 
+
+    void onStartup(@jakarta.enterprise.event.Observes @jakarta.annotation.Priority(1) io.quarkus.runtime.StartupEvent event,
+                   jakarta.enterprise.inject.Instance<CapabilityPublisher> publishers) {
+        publishers.forEach(pub -> registerAll(pub.discover()));
+        if (catalogValidator != null) {
+            catalogValidator.validateAll("unknown");
+        }
+        markStartupComplete();
+    }
+
     public void markStartupComplete() {
         this.startupComplete = true;
     }
