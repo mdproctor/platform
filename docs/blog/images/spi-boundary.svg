@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 320" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#475569" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- PlaybookDomain box -->
+  <rect x="220" y="10" width="240" height="40" rx="6" fill="#f0f9ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="340" y="35" text-anchor="middle" font-weight="600" fill="#1e40af">PlaybookDomain.create()</text>
+
+  <!-- Arrow down split -->
+  <line x1="280" y1="50" x2="280" y2="90" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="400" y1="50" x2="400" y2="90" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Two stores -->
+  <rect x="120" y="95" width="200" height="50" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="220" y="116" text-anchor="middle" font-weight="600" fill="#92400e">PlaybookStore</text>
+  <text x="220" y="134" text-anchor="middle" fill="#78350f" font-size="11">content only (MVEL script)</text>
+
+  <rect x="360" y="95" width="200" height="50" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="460" y="116" text-anchor="middle" font-weight="600" fill="#166534">PluginCatalog</text>
+  <text x="460" y="134" text-anchor="middle" fill="#14532d" font-size="11">manifest (identity, capabilities)</text>
+
+  <!-- Arrow from catalog to search -->
+  <line x1="460" y1="145" x2="460" y2="195" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- Search strategy -->
+  <rect x="330" y="200" width="260" height="50" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="460" y="221" text-anchor="middle" font-weight="600" fill="#5b21b6">PluginSearchStrategy</text>
+  <text x="460" y="239" text-anchor="middle" fill="#6b21a8" font-size="11">search(query, candidates)</text>
+
+  <!-- Labels -->
+  <text x="260" y="78" text-anchor="middle" fill="#64748b" font-size="11">store(id, script)</text>
+  <text x="420" y="78" text-anchor="middle" fill="#64748b" font-size="11">register(manifest)</text>
+  <text x="425" y="183" text-anchor="middle" fill="#64748b" font-size="11">delegates</text>
+
+  <!-- Separation line -->
+  <line x1="340" y1="95" x2="340" y2="145" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4,3"/>
+</svg>
