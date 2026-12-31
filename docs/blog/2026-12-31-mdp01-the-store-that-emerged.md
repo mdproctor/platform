@@ -64,3 +64,8 @@ Three persistence tiers ship: `NoOpPlaybookStore` (@DefaultBean, discards), `InM
 The catalog is now a read-write capability registry. Static plugins from the classpath coexist with dynamic playbooks from LLM agents, indexed uniformly, searchable through the same SPI. The `PluginSearchStrategy` contract is deliberately minimal — candidates-in, results-out — which means the first real search implementation (embedding-backed, in neocortex) can maintain its own internal index without the catalog needing to know about it.
 
 Pages integration via #844 connects this to the frontend catalog view. Phase 3 adds `McpCatalogProjection` for step plugins — projecting catalog entries as callable MCP tools. Each phase extends the surface without changing the model underneath.
+
+
+
+
+
