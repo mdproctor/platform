@@ -118,8 +118,7 @@ testing/                    <- companion: @Alternative @Priority(200) test fixtu
 | `template-registry-llm/` | `casehub-platform-template-registry-llm` | `@ApplicationScoped` | LLM-backed classification tier -- fallback when structural matching is inconclusive |
 | `template-registry-mf2/` | `casehub-platform-template-registry-mf2` | (none) | MessageFormat 2.0 template rendering |
 | **Intent normaliser** | | | |
-| `intent-normaliser-core/` | `casehub-platform-intent-normaliser-core` | (none) | CDI-free core matching engine -- `TemplateBackedIntentNormaliser`, `ReflexEvaluator`, `ReflexDecision`. Standalone-deployable (e.g. GitHub Actions) |
-| `intent-normaliser/` | `casehub-platform-intent-normaliser` | `@ApplicationScoped` | NLP reflex dispatch -- CDI wiring, LLM decorators, composition detection, confidence calibration. Depends on `intent-normaliser-core` |
+| `intent-normaliser/` | `casehub-platform-intent-normaliser` | `@ApplicationScoped` | NLP reflex dispatch -- mechanical + LLM + NLI backends, confirmation loops, composition detection, confidence calibration. In-progress (slot 236) |
 | `variation-corpus/` | `casehub-platform-variation-corpus` | `@ApplicationScoped` | Canonical↔variation mapping for intent resolution |
 | **Playbook system** | | | |
 | `playbook-compiler/` | `casehub-platform-playbook-compiler` | (none) | YAML playbook → SWF Workflow compiler -- 12 step compilers, decorator chain |

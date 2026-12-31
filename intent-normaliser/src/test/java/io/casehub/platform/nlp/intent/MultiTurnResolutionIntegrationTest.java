@@ -20,9 +20,9 @@ class MultiTurnResolutionIntegrationTest {
 
     @Test
     void fullMultiTurnScenario_checkBalanceThenTransferHalf() {
-        var normaliser = new ReflexTestFixtures.StubNormaliser();
+        var normaliser = new ReflexEvaluatorTest.StubNormaliser();
         var toolMappings = new InMemoryToolMappingRegistry();
-        var intentRegistry = new ReflexTestFixtures.SimpleIntentRegistry();
+        var intentRegistry = new ReflexEvaluatorTest.SimpleIntentRegistry();
 
         var checkBalanceIntent = new AtomicIntent("check-balance", NS, Set.of("accountId"));
         intentRegistry.register(checkBalanceIntent);
@@ -71,9 +71,9 @@ class MultiTurnResolutionIntegrationTest {
 
     @Test
     void noContextFallsThrough_incompleteParameters() {
-        var normaliser = new ReflexTestFixtures.StubNormaliser();
+        var normaliser = new ReflexEvaluatorTest.StubNormaliser();
         var toolMappings = new InMemoryToolMappingRegistry();
-        var intentRegistry = new ReflexTestFixtures.SimpleIntentRegistry();
+        var intentRegistry = new ReflexEvaluatorTest.SimpleIntentRegistry();
 
         var transferIntent = new AtomicIntent("transfer", NS, Set.of("amount", "toAccountId", "fromAccountId"));
         intentRegistry.register(transferIntent);
@@ -93,9 +93,9 @@ class MultiTurnResolutionIntegrationTest {
 
     @Test
     void threePhasesPipelineCorrectly() {
-        var normaliser = new ReflexTestFixtures.StubNormaliser();
+        var normaliser = new ReflexEvaluatorTest.StubNormaliser();
         var toolMappings = new InMemoryToolMappingRegistry();
-        var intentRegistry = new ReflexTestFixtures.SimpleIntentRegistry();
+        var intentRegistry = new ReflexEvaluatorTest.SimpleIntentRegistry();
 
         var intent = new AtomicIntent("complex-transfer", NS,
                 Set.of("amount", "toAccountId", "fromAccountId"));

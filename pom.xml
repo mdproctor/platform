@@ -161,7 +161,6 @@
         <module>agent-router</module>
         <module>agent-gate-core</module>
         <module>agent-gate</module>
-        <module>guardrail-core</module>
         <module>guardrail</module>
         <module>agent-service-generator</module>
         <module>agent-service</module>
@@ -208,9 +207,7 @@
         <module>playbook-runner-spring</module>
         <module>drift-detection</module>
         <!-- ts-core excluded — dev.tsj:compiler-backend-jvm not in any public/CI repository -->
-        <module>platform-pdf-core</module>
         <module>platform-pdf</module>
-        <module>platform-signing-core</module>
         <module>platform-signing</module>
         <module>platform-signing-pkcs11</module>
         <module>llm-config-core</module>
@@ -254,7 +251,6 @@
         <module>rule-language</module>
         <module>rule-language-drl</module>
         <module>variation-corpus</module>
-        <module>intent-normaliser-core</module>
         <module>intent-normaliser</module>
     </modules>
 

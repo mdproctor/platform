@@ -21,42 +21,33 @@ public class DecomposingIntentNormaliser implements IntentNormaliser {
     private static final Logger LOG = Logger.getLogger(
             DecomposingIntentNormaliser.class.getName());
 
-    private final IntentNormaliser        delegate;
+    private final IntentNormaliser delegate;
     private final SyntacticClauseSplitter syntacticSplitter;
-    private final LlmClauseDecomposer     llmDecomposer;
-    private final ClauseGuardDetector     guardDetector;
+    private final LlmClauseDecomposer llmDecomposer;
 
     @Inject
     public DecomposingIntentNormaliser(
             @Delegate IntentNormaliser delegate,
             SyntacticClauseSplitter syntacticSplitter,
-            LlmClauseDecomposer llmDecomposer,
-            ClauseGuardDetector guardDetector) {
-        this.delegate          = delegate;
+            LlmClauseDecomposer llmDecomposer) {
+        this.delegate = delegate;
         this.syntacticSplitter = syntacticSplitter;
-        this.llmDecomposer     = llmDecomposer;
-        this.guardDetector     = guardDetector;
-    }
-
-    DecomposingIntentNormaliser(IntentNormaliser delegate,
-                                SyntacticClauseSplitter syntacticSplitter,
-                                LlmClauseDecomposer llmDecomposer) {
-        this(delegate, syntacticSplitter, llmDecomposer, null);
+        this.llmDecomposer = llmDecomposer;
     }
 
     @Override
     public IntentResolution resolve(String text, String namespace) {
         IntentResolution initial = delegate.resolve(text, namespace);
         if (initial instanceof IntentResolution.Resolved
-            || initial instanceof IntentResolution.Ambiguous) {
+                || initial instanceof IntentResolution.Ambiguous) {
             return initial;
         }
 
         Optional<IntentResolution.Composed> syntactic = trySyntacticSplit(text, namespace);
-        if (syntactic.isPresent()) {return syntactic.get();}
+        if (syntactic.isPresent()) return syntactic.get();
 
         Optional<IntentResolution.Composed> llm = tryLlmDecomposition(text, namespace);
-        if (llm.isPresent()) {return llm.get();}
+        if (llm.isPresent()) return llm.get();
 
         return initial;
     }
@@ -64,25 +55,18 @@ public class DecomposingIntentNormaliser implements IntentNormaliser {
     private Optional<IntentResolution.Composed> trySyntacticSplit(
             String text, String namespace) {
         Optional<SyntacticClauseSplitter.SplitResult> split = syntacticSplitter.split(text, "en");
-        if (split.isEmpty()) {return Optional.empty();}
+        if (split.isEmpty()) return Optional.empty();
 
-        SyntacticClauseSplitter.SplitResult result  = split.get();
-        List<ClauseResolution>              clauses = new ArrayList<>();
+        SyntacticClauseSplitter.SplitResult result = split.get();
+        List<ClauseResolution> clauses = new ArrayList<>();
 
         for (String clauseText : result.clauses()) {
-            String textToResolve = clauseText;
-            if (guardDetector != null) {
-                var guardResult = guardDetector.detect(clauseText, "en");
-                if (guardResult.isPresent()) {
-                    textToResolve = guardResult.get().strippedText();
-                }
-            }
-            IntentResolution clauseRes = delegate.resolve(textToResolve, namespace);
+            IntentResolution clauseRes = delegate.resolve(clauseText, namespace);
             if (clauseRes instanceof IntentResolution.Unresolved
-                || clauseRes instanceof IntentResolution.OutOfScope) {
+                    || clauseRes instanceof IntentResolution.OutOfScope) {
                 LOG.log(Level.FINE, "Syntactic split rejected — clause ''{0}'' "
-                                    + "did not resolve in namespace ''{1}''",
-                        new Object[]{textToResolve, namespace});
+                        + "did not resolve in namespace ''{1}''",
+                        new Object[]{clauseText, namespace});
                 return Optional.empty();
             }
             clauses.add(new ClauseResolution(clauseText, clauseRes));
@@ -93,26 +77,26 @@ public class DecomposingIntentNormaliser implements IntentNormaliser {
 
     private Optional<IntentResolution.Composed> tryLlmDecomposition(
             String text, String namespace) {
-        if (llmDecomposer == null) {return Optional.empty();}
+        if (llmDecomposer == null) return Optional.empty();
         return llmDecomposer.decompose(text).flatMap(decomposition -> {
             if (decomposition.clauses().size() < 2) {
                 LOG.log(Level.FINE, "LLM returned fewer than 2 clauses for ''{0}''", text);
                 return Optional.empty();
             }
 
-            List<ClauseResolution> clauses     = new ArrayList<>();
-            boolean                anyResolved = false;
+            List<ClauseResolution> clauses = new ArrayList<>();
+            boolean anyResolved = false;
             for (LlmClauseDecomposer.ReconstructedClause rc : decomposition.clauses()) {
                 IntentResolution clauseRes = delegate.resolve(
                         rc.reconstructedText(), namespace);
                 clauses.add(new ClauseResolution(rc.reconstructedText(), clauseRes));
                 if (clauseRes instanceof IntentResolution.Resolved
-                    || clauseRes instanceof IntentResolution.Ambiguous) {
+                        || clauseRes instanceof IntentResolution.Ambiguous) {
                     anyResolved = true;
                 }
             }
 
-            if (!anyResolved) {return Optional.empty();}
+            if (!anyResolved) return Optional.empty();
             return Optional.of(new IntentResolution.Composed(
                     clauses, decomposition.mode()));
         });

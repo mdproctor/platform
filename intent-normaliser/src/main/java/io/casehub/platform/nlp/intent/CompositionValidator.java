@@ -1,11 +1,9 @@
 package io.casehub.platform.nlp.intent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.platform.api.nlp.CompositionMode;
 import io.casehub.platform.api.nlp.IntentRegistry;
 import io.casehub.template.registry.CollisionDetector;
 import io.casehub.template.registry.UnifiedTemplateRegistry;
-
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -158,39 +156,5 @@ public class CompositionValidator {
         } catch (Exception e) {
             return new ParsedCheck(false, "failed to parse LLM response: " + e.getMessage());
         }
-    }
-
-    public static ValidationResult checkGuardSafety(final List<Guard> guards,
-                                                    final int clauseCount,
-                                                    final CompositionMode mode) {
-        List<String> failures = new ArrayList<>();
-
-        boolean hasGuards = guards.stream().anyMatch(java.util.Objects::nonNull);
-        if (!hasGuards) {return ValidationResult.success();}
-
-        if (mode != CompositionMode.SEQUENTIAL) {
-            failures.add("guards are only valid for SEQUENTIAL compositions, got " + mode);
-            return ValidationResult.failure(failures);
-        }
-
-        for (int i = 0; i < guards.size(); i++) {
-            Guard guard = guards.get(i);
-            if (guard == null) {continue;}
-
-            if (guard.dependsOnClause() >= clauseCount) {
-                failures.add("guard on clause " + i + " references clause "
-                             + guard.dependsOnClause() + " which is out of bounds (count: "
-                             + clauseCount + ")");
-            }
-            if (guard.dependsOnClause() >= i) {
-                failures.add("guard on clause " + i + " references clause "
-                             + guard.dependsOnClause()
-                             + " — must reference an earlier clause");
-            }
-        }
-
-        return failures.isEmpty()
-               ? ValidationResult.success()
-               : ValidationResult.failure(failures);
     }
 }

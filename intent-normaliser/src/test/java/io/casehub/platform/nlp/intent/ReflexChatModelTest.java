@@ -39,7 +39,7 @@ class ReflexChatModelTest {
                 "get_balance", Map.of()));
 
         var evaluator = new ReflexEvaluator(normaliser, toolMappings,
-                new ReflexTestFixtures.SimpleIntentRegistry());
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
 
         ChatModel delegate = new ChatModel() {
             @Override public ChatResponse doChat(ChatRequest r) {
@@ -84,7 +84,7 @@ class ReflexChatModelTest {
 
         var evaluator = new ReflexEvaluator(normaliser,
                 new InMemoryToolMappingRegistry(),
-                new ReflexTestFixtures.SimpleIntentRegistry());
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
 
         var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
@@ -115,7 +115,7 @@ class ReflexChatModelTest {
 
         var evaluator = new ReflexEvaluator(normaliser,
                 new InMemoryToolMappingRegistry(),
-                new ReflexTestFixtures.SimpleIntentRegistry());
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
 
         var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
@@ -146,7 +146,7 @@ class ReflexChatModelTest {
 
         var evaluator = new ReflexEvaluator(normaliser,
                 new InMemoryToolMappingRegistry(),
-                new ReflexTestFixtures.SimpleIntentRegistry());
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
 
         var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
@@ -180,7 +180,7 @@ class ReflexChatModelTest {
         };
 
         var evaluator = new ReflexEvaluator(normaliser, toolMappings,
-                new ReflexTestFixtures.SimpleIntentRegistry());
+                new ReflexEvaluatorTest.SimpleIntentRegistry());
 
         var reflex = new ReflexChatModel(delegate, evaluator, List.of("ns"));
 
