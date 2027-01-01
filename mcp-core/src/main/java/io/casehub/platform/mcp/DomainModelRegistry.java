@@ -24,6 +24,11 @@ public class DomainModelRegistry {
         domains.put(model.name(), model);
     }
 
+    public void deregister(String name) {
+        domains.remove(name);
+    }
+
+
     public void registerAppCapability(String app, DomainContentFormatter.AppCapability capability) {
         appCapabilities.put(app, capability);
     }
