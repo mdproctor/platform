@@ -178,4 +178,19 @@ class DefaultPluginCatalogTest {
         assertThat(storeRemoved).hasSize(1).first().extracting(PluginIdentity::name).isEqualTo("p1");
     }
 
+    @Test
+    void markStartupComplete_firesCatalogStartupCompleteEvent() {
+        var catalog  = new DefaultPluginCatalog();
+        var captured = new java.util.ArrayList<io.casehub.plugin.manifest.CatalogStartupComplete>();
+        catalog.setStartupCompleteCallback(captured::add);
+
+        var m = TestManifests.simple("p1", "1", "desc");
+        catalog.register(m);
+        catalog.markStartupComplete();
+
+        assertThat(captured).hasSize(1);
+        assertThat(captured.getFirst().pluginCount()).isEqualTo(1);
+    }
+
+
 }

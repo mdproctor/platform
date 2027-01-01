@@ -1,12 +1,24 @@
 package io.casehub.plugin.catalog.core;
 
-import io.casehub.plugin.manifest.*;
+import io.casehub.plugin.manifest.CapabilityPublisher;
+import io.casehub.plugin.manifest.CatalogStartupComplete;
+import io.casehub.plugin.manifest.Conflict;
+import io.casehub.plugin.manifest.PluginCatalog;
+import io.casehub.plugin.manifest.PluginCatalogStore;
+import io.casehub.plugin.manifest.PluginDeregisteredEvent;
+import io.casehub.plugin.manifest.PluginIdentity;
+import io.casehub.plugin.manifest.PluginManifest;
+import io.casehub.plugin.manifest.PluginRegisteredEvent;
+import io.casehub.plugin.manifest.PluginSearchStrategy;
+import io.casehub.plugin.manifest.RegistrationPhase;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Event;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 @ApplicationScoped
@@ -21,6 +33,8 @@ public class DefaultPluginCatalog implements PluginCatalog {
 
     private Event<PluginRegisteredEvent> registeredEvent;
     private Event<PluginDeregisteredEvent> deregisteredEvent;
+    private Event<CatalogStartupComplete> catalogStartupComplete;
+    private java.util.function.Consumer<CatalogStartupComplete> startupCompleteCallback;
     private CatalogValidator catalogValidator;
 
     @Inject
@@ -49,6 +63,16 @@ public class DefaultPluginCatalog implements PluginCatalog {
     void setCatalogValidator(CatalogValidator catalogValidator) {
         this.catalogValidator = catalogValidator;
     }
+
+    @Inject
+    void setCatalogStartupCompleteEvent(Event<CatalogStartupComplete> catalogStartupComplete) {
+        this.catalogStartupComplete = catalogStartupComplete;
+    }
+
+    void setStartupCompleteCallback(java.util.function.Consumer<CatalogStartupComplete> callback) {
+        this.startupCompleteCallback = callback;
+    }
+
 
     @Override
     public void register(PluginManifest manifest) {
@@ -129,6 +153,13 @@ public class DefaultPluginCatalog implements PluginCatalog {
 
     public void markStartupComplete() {
         this.startupComplete = true;
+        var event = new CatalogStartupComplete(entries.size());
+        if (catalogStartupComplete != null) {
+            catalogStartupComplete.fire(event);
+        }
+        if (startupCompleteCallback != null) {
+            startupCompleteCallback.accept(event);
+        }
     }
 
     private static String key(PluginIdentity id) {
