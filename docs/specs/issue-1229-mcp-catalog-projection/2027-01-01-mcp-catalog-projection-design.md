@@ -226,7 +226,7 @@ Config property `casehub.mcp.catalog.projected-namespaces` controls which capabi
 ### Registration Rules
 
 - `DUPLICATE_PROVIDER` conflicts (same identity name + version) are rejected by `CatalogValidator` before MCP projection
-- A manifest may provide capabilities in multiple namespaces; it is projected once per matching namespace
+- A manifest is projected once, using its primary capability namespace (first `provides` entry matching a projected namespace). If the same identity name appears under different namespaces (unlikely but possible), the tool name is `step_<namespace_prefix>_<name>` to disambiguate
 - Namespace collision between `@McpDomain` service tools and catalog-projected tools is prevented by the `step_` prefix convention
 
 ## Executor Dispatch
