@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#334155" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="420" fill="#f8fafc" rx="8"/>
+
+  <!-- Title -->
+  <text x="360" y="30" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">McpCatalogProjection Architecture</text>
+
+  <!-- Runtimes -->
+  <rect x="40" y="60" width="180" height="70" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="130" y="85" text-anchor="middle" font-weight="600" fill="#0c4a6e">CapabilityPublishers</text>
+  <text x="130" y="105" text-anchor="middle" font-size="11" fill="#475569">StepCapabilityPublisher</text>
+  <text x="130" y="120" text-anchor="middle" font-size="11" fill="#475569">ResourceCapabilityPublisher</text>
+
+  <!-- Catalog -->
+  <rect x="270" y="60" width="180" height="70" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="360" y="85" text-anchor="middle" font-weight="600" fill="#92400e">DefaultPluginCatalog</text>
+  <text x="360" y="105" text-anchor="middle" font-size="11" fill="#475569">register() → event</text>
+  <text x="360" y="120" text-anchor="middle" font-size="11" fill="#475569">CatalogStartupComplete</text>
+
+  <!-- Arrow: Publishers → Catalog -->
+  <line x1="220" y1="95" x2="265" y2="95" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- McpCatalogProjection -->
+  <rect x="230" y="180" width="260" height="80" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+  <text x="360" y="205" text-anchor="middle" font-weight="700" fill="#14532d">McpCatalogProjection</text>
+  <text x="360" y="225" text-anchor="middle" font-size="11" fill="#475569">Observes catalog events</text>
+  <text x="360" y="245" text-anchor="middle" font-size="11" fill="#475569">Filters by projected namespaces</text>
+
+  <!-- Arrow: Catalog → Projection -->
+  <line x1="360" y1="130" x2="360" y2="175" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- DomainModelRegistry -->
+  <rect x="80" y="310" width="200" height="70" rx="6" fill="#f3e8ff" stroke="#9333ea" stroke-width="1.5"/>
+  <text x="180" y="335" text-anchor="middle" font-weight="600" fill="#581c87">DomainModelRegistry</text>
+  <text x="180" y="355" text-anchor="middle" font-size="11" fill="#475569">casehub_model discovery</text>
+  <text x="180" y="370" text-anchor="middle" font-size="11" fill="#475569">casehub_search visibility</text>
+
+  <!-- ToolManager -->
+  <rect x="440" y="310" width="200" height="70" rx="6" fill="#fce7f3" stroke="#db2777" stroke-width="1.5"/>
+  <text x="540" y="335" text-anchor="middle" font-weight="600" fill="#831843">ToolManager</text>
+  <text x="540" y="355" text-anchor="middle" font-size="11" fill="#475569">step_rest_call</text>
+  <text x="540" y="370" text-anchor="middle" font-size="11" fill="#475569">step_send_email ...</text>
+
+  <!-- Arrows: Projection → DomainModelRegistry and ToolManager -->
+  <line x1="310" y1="260" x2="200" y2="305" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="410" y1="260" x2="520" y2="305" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Labels on arrows -->
+  <text x="225" y="280" text-anchor="middle" font-size="10" fill="#64748b" font-style="italic">DomainModel</text>
+  <text x="495" y="280" text-anchor="middle" font-size="10" fill="#64748b" font-style="italic">flat tools</text>
+
+  <!-- PluginExecutor -->
+  <rect x="500" y="180" width="180" height="80" rx="6" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="590" y="205" text-anchor="middle" font-weight="600" fill="#9a3412">PluginExecutor SPI</text>
+  <text x="590" y="225" text-anchor="middle" font-size="11" fill="#475569">supports() → execute()</text>
+  <text x="590" y="245" text-anchor="middle" font-size="11" fill="#475569">NoOp default (throws)</text>
+
+  <!-- Arrow: Projection → Executor -->
+  <line x1="490" y1="220" x2="495" y2="220" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="497" y="212" font-size="10" fill="#64748b" font-style="italic">invocation</text>
+</svg>
