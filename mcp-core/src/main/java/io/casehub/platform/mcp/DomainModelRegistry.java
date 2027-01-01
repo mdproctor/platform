@@ -28,7 +28,6 @@ public class DomainModelRegistry {
         domains.remove(name);
     }
 
-
     public void registerAppCapability(String app, DomainContentFormatter.AppCapability capability) {
         appCapabilities.put(app, capability);
     }

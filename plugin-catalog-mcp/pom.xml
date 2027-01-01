@@ -11,7 +11,7 @@
 
     <artifactId>casehub-platform-plugin-catalog-mcp</artifactId>
     <name>CaseHub Platform - Plugin Catalog MCP</name>
-    <description>MCP domain for playbook CRUD operations</description>
+    <description>MCP bridge for plugin catalog — playbook management and catalog-to-MCP tool projection</description>
 
     <dependencies>
         <dependency>

@@ -39,6 +39,13 @@ public class ReflectiveOperationDispatcher implements io.casehub.platform.api.mc
                                          .orElseThrow(() -> new IllegalArgumentException(
                                                  "Unknown operation: " + domain + "." + operation));
 
+        if (op.method() == null || op.resolverClass() == null) {
+            throw new IllegalArgumentException(
+                "Operation " + domain + "." + operation
+                + " is catalog-projected and cannot be invoked via casehub_action."
+                + " Use the direct step_" + operation.replace('-', '_') + " tool instead.");
+        }
+
         Map<String, Object> effectiveParams = params != null ? params : Map.of();
         validateParams(op, effectiveParams);
 

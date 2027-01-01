@@ -150,12 +150,6 @@ public class McpCatalogProjection {
     }
 
     private void rebuildDomainModels() {
-        for (String ns : registeredNamespaces) {
-            domainModelRegistry.getDomain(ns).ifPresent(d -> {
-                // Remove stale domains by re-registering with empty ops or skipping
-            });
-        }
-
         Map<String, List<PluginManifest>> byNamespace = projectedManifests.values().stream()
             .collect(Collectors.groupingBy(this::primaryNamespace));
 
